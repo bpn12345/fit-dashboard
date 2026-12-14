@@ -5,6 +5,7 @@ import { openExternalLink } from "../lib/links";
 import { useTranslation, LANGUAGES } from "../lib/i18n";
 import { DEFAULT_HR_ZONE_BOUNDS, HR_ZONE_COLORS } from "../lib/hrZones";
 import { useGarminSettings } from "./GarminSettings";
+import { AiSettings } from "./AiSettings";
 
 type StorageInfo = {
   data_dir: string;
@@ -339,6 +340,8 @@ export function SettingsPanel({ appVersion, versionBadgeStatus }: Props) {
         </div>
 
         {garmin.settings}
+
+        <AiSettings visible={showSettings} />
 
         <div className="links-box">
           <strong>{t("settings.linksAndContact")}</strong>
