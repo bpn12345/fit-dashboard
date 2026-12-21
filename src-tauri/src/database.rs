@@ -3,6 +3,7 @@ use std::{path::{Path, PathBuf}, sync::Mutex};
 use anyhow::{Context, Result};
 use duckdb::{params, Connection};
 
+use crate::best_efforts::{self, ActivityStats, Sample};
 use crate::models::{Activity, OverviewStats, ParsedActivity, RecordPoint};
 
 pub struct Database {
@@ -142,6 +143,24 @@ impl Database {
             CREATE TABLE IF NOT EXISTS file_hash_blacklist (
                 file_hash VARCHAR PRIMARY KEY,
                 created_at TIMESTAMP DEFAULT now()
+            );
+
+            -- Derived per-activity statistics for the Ask panel; rebuilt from records when missing.
+            CREATE TABLE IF NOT EXISTS activity_stats (
+                activity_id BIGINT PRIMARY KEY,
+                elevation_gain_m DOUBLE,
+                avg_heart_rate DOUBLE,
+                max_heart_rate BIGINT
+            );
+
+            CREATE TABLE IF NOT EXISTS activity_best_efforts (
+                activity_id BIGINT NOT NULL,
+                effort_key VARCHAR NOT NULL,
+                distance_m DOUBLE NOT NULL,
+                duration_s DOUBLE NOT NULL,
+                start_offset_s DOUBLE NOT NULL,
+                end_offset_s DOUBLE NOT NULL,
+                PRIMARY KEY (activity_id, effort_key)
             );
 
             -- Garmin activities whose download held no FIT file, so sync does not request them again.
@@ -396,12 +415,14 @@ impl Database {
 
     pub fn insert_activity(&self, p: ParsedActivity) -> Result<i64> {
         let activity_id: i64;
+        let stats: ActivityStats;
         {
             let conn = self.conn.lock().expect("db mutex poisoned");
             activity_id = conn.query_row("SELECT COALESCE(MAX(id), 0) + 1 FROM activities", [], |r| {
                 r.get(0)
             })?;
 
+            stats = best_efforts::compute(&samples_from_records(&p.records));
             let duration_s = round_6_to_f32(p.duration_s);
             let distance_m = round_6_to_f32(p.distance_m);
 
@@ -440,9 +461,69 @@ impl Database {
             tx.commit()?;
         }
 
+        self.save_activity_stats(activity_id, &stats)?;
         self.checkpoint_if_wal_exceeds_limit()?;
 
         Ok(activity_id)
+    }
+
+    /// Runs `f` with the connection held, for read-only query modules such as the Ask tools.
+    #[cfg(all(feature = "web", not(feature = "tauri-app")))]
+    pub fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        f(&conn)
+    }
+
+    pub fn save_activity_stats(&self, activity_id: i64, stats: &ActivityStats) -> Result<()> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM activity_best_efforts WHERE activity_id = ?1", params![activity_id])?;
+        tx.execute("DELETE FROM activity_stats WHERE activity_id = ?1", params![activity_id])?;
+        tx.execute(
+            "INSERT INTO activity_stats (activity_id, elevation_gain_m, avg_heart_rate, max_heart_rate) VALUES (?1, ?2, ?3, ?4)",
+            params![activity_id, stats.elevation_gain_m, stats.avg_heart_rate, stats.max_heart_rate],
+        )?;
+        for e in &stats.efforts {
+            tx.execute(
+                "INSERT INTO activity_best_efforts (activity_id, effort_key, distance_m, duration_s, start_offset_s, end_offset_s) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![activity_id, e.key, e.distance_m, e.duration_s, e.start_offset_s, e.end_offset_s],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Computes statistics for every activity that has none yet. With `all`, recomputes everything.
+    /// Returns how many activities were processed.
+    pub fn backfill_activity_stats(&self, all: bool) -> Result<usize> {
+        let ids: Vec<i64> = {
+            let conn = self.conn.lock().expect("db mutex poisoned");
+            let sql = if all {
+                "SELECT id FROM activities ORDER BY id"
+            } else {
+                "SELECT a.id FROM activities a LEFT JOIN activity_stats s ON s.activity_id = a.id WHERE s.activity_id IS NULL ORDER BY a.id"
+            };
+            let mut stmt = conn.prepare(sql)?;
+            let rows = stmt.query_map([], |r| r.get(0))?;
+            rows.collect::<duckdb::Result<_>>()?
+        };
+        for id in &ids {
+            let samples: Vec<Sample> = {
+                let conn = self.conn.lock().expect("db mutex poisoned");
+                let mut stmt = conn.prepare(
+                    "SELECT timestamp_ms, CAST(distance_m AS DOUBLE), CAST(altitude_m AS DOUBLE), heart_rate FROM records WHERE activity_id = ?1",
+                )?;
+                let rows = stmt.query_map(params![id], |r| {
+                    Ok(Sample { timestamp_ms: r.get(0)?, distance_m: r.get(1)?, altitude_m: r.get(2)?, heart_rate: r.get(3)? })
+                })?;
+                rows.collect::<duckdb::Result<_>>()?
+            };
+            self.save_activity_stats(*id, &best_efforts::compute(&samples))?;
+        }
+        if !ids.is_empty() {
+            self.checkpoint_if_wal_exceeds_limit()?;
+        }
+        Ok(ids.len())
     }
 
     pub fn activity_file_names(&self) -> Result<Vec<String>> {
@@ -499,6 +580,8 @@ impl Database {
             let conn = self.conn.lock().expect("db mutex poisoned");
             let tx = conn.unchecked_transaction()?;
             tx.execute("DELETE FROM records WHERE activity_id = ?1", params![activity_id])?;
+            tx.execute("DELETE FROM activity_best_efforts WHERE activity_id = ?1", params![activity_id])?;
+            tx.execute("DELETE FROM activity_stats WHERE activity_id = ?1", params![activity_id])?;
             let changed = tx.execute("DELETE FROM activities WHERE id = ?1", params![activity_id])?;
             tx.commit()?;
             changed
@@ -638,6 +721,19 @@ fn insert_record(stmt: &mut duckdb::Statement<'_>, activity_id: i64, r: RecordPo
         "{}"
     ])?;
     Ok(())
+}
+
+fn samples_from_records(records: &[RecordPoint]) -> Vec<Sample> {
+    // Use the same f32 rounding the records table stores, so import and backfill agree exactly.
+    records
+        .iter()
+        .map(|r| Sample {
+            timestamp_ms: r.timestamp_ms,
+            distance_m: r.distance_m.map(|v| round_6_to_f32(v) as f64),
+            altitude_m: r.altitude_m.map(|v| round_6_to_f32(v) as f64),
+            heart_rate: r.heart_rate,
+        })
+        .collect()
 }
 
 fn round_6_to_f32(value: f64) -> f32 {

@@ -3,7 +3,6 @@
   "app.connectionError": "Could not reach the backend. Ensure server is running, then retry.",
   "app.retry": "Retry",
   "app.loadingDashboard": "Loading dashboard...",
-
   "onboarding.welcome": "Welcome to FIT Dashboard",
   "onboarding.subtitle": "Create your local account to secure your data.",
   "onboarding.usernamePlaceholder": "Username",
@@ -15,20 +14,17 @@
   "onboarding.createFailed": "Could not create account right now. Please try again.",
   "onboarding.creating": "Creating...",
   "onboarding.createAccount": "Create Account",
-
   "unlock.title": "Unlock Dashboard",
   "unlock.subtitle": "Enter your password to open your local dashboard.",
   "unlock.passwordPlaceholder": "Password",
   "unlock.invalidPassword": "Invalid password.",
   "unlock.loggingIn": "Logging in...",
   "unlock.unlock": "Unlock",
-
   "donation.noSubscriptions": "No subscriptions. No advertisements. You are in control of your data.",
   "donation.supportOn": "Support on",
   "donation.orGetYour": "or get your",
   "donation.supporterBadge": "supporter badge",
   "donation.dismissBanner": "Dismiss banner",
-
   "header.workoutLogAnalytics": "Workout log Analytics",
   "header.overview": "Overview",
   "header.individual": "Individual",
@@ -38,7 +34,6 @@
   "header.settings": "Settings",
   "header.logout": "Logout",
   "header.supporter": "Supporter",
-
   "sidebar.activityCenter": "Activity Center",
   "sidebar.importingProgress": "Importing... {current}/{total}",
   "sidebar.importFiles": "Import Activity Files",
@@ -86,7 +81,6 @@
   "sidebar.expandSidebar": "Expand sidebar",
   "sidebar.collapseSidebar": "Collapse sidebar",
   "sidebar.toggleSidebar": "Toggle sidebar",
-
   "overview.importLogsToSee": "Import logs to see overview.",
   "overview.filteredActivities": "Filtered Activities",
   "overview.totalDistance": "Total Distance",
@@ -95,7 +89,6 @@
   "overview.avgDistancePerActivity": "Avg Distance / Activity",
   "overview.avgDurationPerActivity": "Avg Duration / Activity",
   "overview.devices": "Devices",
-
   "detail.duration": "Duration",
   "detail.distance": "Distance",
   "detail.avgSpeed": "Avg Speed",
@@ -122,7 +115,6 @@
   "detail.totalDescent": "Total Descent",
   "detail.summary": "Summary",
   "detail.smoothGraphsTooltip": "Use dynamic rolling average smoothing. As you zoom in, more detailed points are used.",
-
   "laps.title": "Laps",
   "laps.header": "Laps",
   "laps.time": "Time",
@@ -136,17 +128,14 @@
   "laps.avgCadence": "Avg Cadence",
   "laps.calories": "Calories",
   "laps.summary": "Summary",
-
   "contextMenu.rename": "Rename",
   "contextMenu.delete": "Delete",
   "contextMenu.export": "Export",
-
   "bulk.exportingActivities": "Exporting Activities",
   "bulk.deletingActivities": "Deleting Activities",
   "bulk.finishing": "Finishing...",
   "bulk.removingData": "Removing activity data...",
   "bulk.xOfY": "{done} of {total}",
-
   "import.noSupportedFiles": "No supported files selected (.fit, .tcx, .gpx).",
   "import.noSupportedDropped": "No supported files dropped (.fit, .tcx, .gpx).",
   "import.syncNoFiles": "Sync complete: no supported files found.",
@@ -176,7 +165,6 @@
   "import.preparingSyncQueue": "Preparing sync queue...",
   "import.syncProcessing": "Sync: {current}/{total}",
   "import.refreshingAfterSyncs": "Refreshing after {count} successful syncs...",
-
   "settings.title": "Settings",
   "settings.closeSettings": "Close settings",
   "settings.language": "Language",
@@ -229,7 +217,6 @@
   "settings.hrZonesDescription": "Drag the handles to adjust zone boundaries",
   "settings.hrZonesReset": "Reset to Defaults",
   "settings.hrZonesSave": "Save",
-
   "garmin.title": "Garmin Connect",
   "garmin.apiKey": "Personal API key",
   "garmin.getKey": "Get a Garmin Personal API key",
@@ -248,7 +235,6 @@
   "garmin.importDownloaded": "Use Sync in the sidebar to import them.",
   "garmin.requestFailed": "Could not reach Garmin sync.",
   "garmin.close": "Close",
-
   "heatmap.activityContributions": "Activity Contributions",
   "heatmap.less": "Less",
   "heatmap.more": "More",
@@ -257,7 +243,6 @@
   "heatmap.fri": "Fri",
   "heatmap.activity": "activity",
   "heatmap.activities": "activities",
-
   "insights.emptyState": "Import and select an activity to unlock pace, power, cadence, and effort insights.",
   "insights.speedTrend": "Speed Trend",
   "insights.heartRateZoneTime": "Heart Rate Zone Time",
@@ -270,7 +255,6 @@
   "insights.speed": "Speed",
   "insights.power": "Power",
   "insights.samples": "Samples",
-
   "table.activitySummary": "Activity Summary Table",
   "table.last": "last",
   "table.days": "days",
@@ -291,19 +275,15 @@
   "table.prev": "Prev",
   "table.next": "Next",
   "table.last_page": "Last",
-
   "map.exploredLocations": "Explored Locations",
   "map.subtitle": "GPS density heatmap with auto-clustering at low zoom levels",
   "map.style": "Style",
   "map.resetZoom": "Reset zoom",
-
   "donut.activityTypes": "Activity Types",
   "donut.activities": "Activities",
-
   "trend.weeklyTrainingTrend": "Weekly Training Trend",
   "trend.distance": "Distance",
   "trend.duration": "Duration",
-
   "compare.selectActivities": "Select up to 4 activities from the sidebar using the checkboxes to compare them.",
   "compare.loading": "Loading comparison data...",
   "compare.resetZoom": "Reset Zoom",
@@ -311,11 +291,9 @@
   "compare.speed": "Speed",
   "compare.power": "Power",
   "compare.altitude": "Altitude",
-
   "chart.heartRate": "Heart Rate",
   "chart.pace": "Pace",
   "chart.distance": "Distance",
-
   "activityMap.gpsRoute": "GPS Route",
   "activityMap.style": "Style",
   "activityMap.color": "Color",
@@ -343,5 +321,37 @@
   "activityMap.temp": "Temp",
   "activityMap.low": "Low",
   "activityMap.high": "High",
-  "activityMap.noGpsCoordinates": "No GPS coordinates found in this activity."
+  "activityMap.noGpsCoordinates": "No GPS coordinates found in this activity.",
+  "header.ask": "Ask",
+  "ask.title": "Ask about your activities",
+  "ask.close": "Close",
+  "ask.placeholder": "Ask about your activities…",
+  "ask.submit": "Ask",
+  "ask.noKey": "Add an API key to ask your own questions",
+  "ask.noKeyHint": "Suggested questions work without a key. To ask your own, add an Anthropic API key in Settings → AI assistant.",
+  "ask.suggestions": "Suggested questions",
+  "ask.chip.fastest5k": "Fastest 5k",
+  "ask.chip.fastest10k": "Fastest 10k",
+  "ask.chip.longestRun": "Longest run",
+  "ask.chip.topLongestThisYear": "Top 5 longest this year",
+  "ask.chip.kmPerMonthThisYear": "Distance per month this year",
+  "ask.chip.runsThisMonth": "Runs this month",
+  "ask.thinking": "Looking through {count} activities…",
+  "ask.error": "Something went wrong. Try again.",
+  "ask.open": "Open",
+  "ask.addToCompare": "Add to compare",
+  "ask.compareSelected": "Compare {count} selected",
+  "ask.compareTop": "Compare top {count}",
+  "ask.showInList": "Show in list",
+  "ask.fromChip": "Answered directly from your data, without AI.",
+  "ask.toolCalls": "Answered by Claude with {count} lookup(s) of your data.",
+  "ai.title": "AI assistant",
+  "ai.apiKey": "Anthropic API key",
+  "ai.getKey": "Get an Anthropic API key",
+  "ai.keySaved": "API key saved",
+  "ai.keyFromEnv": "Using the ANTHROPIC_API_KEY environment variable",
+  "ai.removeKey": "Remove key",
+  "ai.privacy": "Only your question and numbers (dates, distances, times) are sent to Claude, never activity names or GPS.",
+  "ai.recompute": "Recompute records",
+  "ai.recomputed": "Recomputed records for {count} activities in {seconds} s."
 }

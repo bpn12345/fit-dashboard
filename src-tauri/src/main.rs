@@ -1,6 +1,11 @@
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
+#[cfg(all(feature = "web", not(feature = "tauri-app")))]
+mod ask;
+#[cfg(all(feature = "web", not(feature = "tauri-app")))]
+mod ask_tools;
 mod auth;
+mod best_efforts;
 mod database;
 mod fit_parser;
 mod garmin;
@@ -119,6 +124,20 @@ async fn main() -> Result<()> {
         fit_files_dir = %state.storage.fit_files_dir,
         "backend storage configured"
     );
+
+    // Fill in best efforts and stats for activities imported before they existed. Runs in the
+    // background so the app starts immediately; new imports compute their own.
+    {
+        let db = state.db.clone();
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            match db.backfill_activity_stats(false) {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(activities = n, ms = started.elapsed().as_millis() as u64, "activity stats backfilled"),
+                Err(e) => tracing::warn!(error = %e, "activity stats backfill failed"),
+            }
+        });
+    }
 
     #[cfg(feature = "tauri-app")]
     {

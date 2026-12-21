@@ -12,7 +12,10 @@ use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::{DefaultMakeSpan, DefaultOnRequest, TraceLayer};
 
 use crate::{
+    ask::{self, AskConfig, Turn},
+    ask_tools,
     auth::{create_session, hash_password, verify_password},
+    garmin_key,
     fit_parser::{is_non_activity_fit_error, parse_activity_bytes},
     garmin::{GarminStatus, GarminSync, SyncProgress as GarminSyncProgress},
     models::{Credentials, RenameActivityPayload, TokenResponse, UnlockPayload},
@@ -60,6 +63,11 @@ pub fn app(state: AppState) -> Router {
         .route("/api/supporter/verify", post(verify_supporter_code))
         .route("/api/supporter/status", get(get_supporter_status).post(set_supporter_status))
         .route("/api/supporter/donation", get(get_donation_dismissed).post(set_donation_dismissed))
+        .route("/api/ask", post(ask_question))
+        .route("/api/ask/tool", post(ask_tool))
+        .route("/api/ai/status", get(ai_status))
+        .route("/api/ai/key", put(set_ai_key))
+        .route("/api/stats/recompute", post(recompute_stats))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(
             TraceLayer::new_for_http()
@@ -1103,4 +1111,107 @@ async fn persist_fit_file(
 
     tokio::fs::write(target, bytes).await?;
     Ok(())
+}
+
+// ============================================================================
+// ASK PANEL
+// ============================================================================
+
+type JsonError = (StatusCode, Json<serde_json::Value>);
+
+fn json_error(status: u16, message: impl Into<String>) -> JsonError {
+    (
+        StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+        Json(serde_json::json!({ "error": message.into() })),
+    )
+}
+
+fn ask_session(state: &AppState, headers: &HeaderMap) -> Result<(), JsonError> {
+    ensure_session(state, headers).map_err(|s| json_error(s.as_u16(), "Sign in to FIT Dashboard again."))
+}
+
+#[derive(Deserialize)]
+struct AskPayload {
+    question: String,
+    #[serde(default)]
+    history: Vec<Turn>,
+}
+
+async fn ask_question(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<AskPayload>,
+) -> Result<Json<ask::AskAnswer>, JsonError> {
+    ask_session(&state, &headers)?;
+    let cfg = AskConfig::from_env_or_store(FsPath::new(&state.storage.data_dir), &state.db)
+        .ok_or_else(|| json_error(409, "Add an Anthropic API key in Settings → AI assistant to ask your own questions."))?;
+    let started = std::time::Instant::now();
+    let result = ask::ask(&state.db, &cfg, &payload.question, &payload.history).await;
+    tracing::info!(ok = result.is_ok(), ms = started.elapsed().as_millis() as u64, "ask completed");
+    result.map(Json).map_err(|e| json_error(e.status, e.message))
+}
+
+#[derive(Deserialize)]
+struct ToolPayload {
+    name: String,
+    #[serde(default)]
+    input: serde_json::Value,
+}
+
+/// Runs a query tool directly, without the AI: used by the suggested-question chips.
+async fn ask_tool(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<ToolPayload>,
+) -> Result<Json<ask_tools::ToolOutput>, JsonError> {
+    ask_session(&state, &headers)?;
+    let input = if payload.input.is_null() { serde_json::json!({}) } else { payload.input };
+    ask_tools::run_tool(&state.db, &payload.name, &input)
+        .map(Json)
+        .map_err(|e| json_error(400, format!("{e:#}")))
+}
+
+async fn ai_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<serde_json::Value>, JsonError> {
+    ask_session(&state, &headers)?;
+    let model = state.db.get_setting(ask::MODEL_SETTING).ok().flatten().unwrap_or_else(|| ask::DEFAULT_MODEL.to_string());
+    Ok(Json(serde_json::json!({
+        "key_source": AskConfig::key_source(FsPath::new(&state.storage.data_dir)),
+        "model": model,
+    })))
+}
+
+#[derive(Deserialize)]
+struct AiKeyPayload {
+    /// A key to save, or null to remove the saved key.
+    api_key: Option<String>,
+}
+
+async fn set_ai_key(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<AiKeyPayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    let dir = FsPath::new(&state.storage.data_dir);
+    match payload.api_key.as_deref().map(str::trim) {
+        Some(key) if !key.is_empty() => {
+            if key.len() > 512 || !key.bytes().all(|b| b.is_ascii_graphic()) {
+                return Err(json_error(400, "That does not look like an API key."));
+            }
+            garmin_key::ANTHROPIC.save(dir, key).map_err(|e| json_error(500, format!("{e:#}")))?
+        }
+        _ => garmin_key::ANTHROPIC.remove(dir).map_err(|e| json_error(500, format!("{e:#}")))?,
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn recompute_stats(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<serde_json::Value>, JsonError> {
+    ask_session(&state, &headers)?;
+    let db = state.db.clone();
+    let started = std::time::Instant::now();
+    let processed = tokio::task::spawn_blocking(move || db.backfill_activity_stats(true))
+        .await
+        .map_err(|_| json_error(500, "Recompute stopped unexpectedly."))?
+        .map_err(|e| json_error(500, format!("{e:#}")))?;
+    Ok(Json(serde_json::json!({ "processed": processed, "ms": started.elapsed().as_millis() as u64 })))
 }

@@ -1,4 +1,4 @@
-import { DragEvent, MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { DragEvent, MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useActivityStore } from "../stores/activityStore";
 import { ActivityChart } from "./ActivityChart";
@@ -14,6 +14,8 @@ import { DatePickerPopover } from "./DatePickerPopover";
 import { DateRange } from "react-day-picker";
 import { DonationBanner } from "./DonationBanner";
 import { SettingsPanel } from "./SettingsPanel";
+import { AskPanel } from "./AskPanel";
+import { zoomForEffort } from "../lib/ask";
 import { api } from "../lib/api";
 import { isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -221,6 +223,9 @@ function IconMoon() {
 function IconSettings() {
   return <svg width="16" height="16" viewBox="0 0 24 24" {...svgProps}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" /></svg>;
 }
+function IconAsk() {
+  return <svg width="16" height="16" viewBox="0 0 24 24" {...svgProps}><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5" /><path d="M12 15.5h.01" /></svg>;
+}
 function IconLogout() {
   return <svg width="16" height="16" viewBox="0 0 24 24" {...svgProps}><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>;
 }
@@ -318,6 +323,10 @@ export function Dashboard({ onLogout }: Props) {
     x: number; y: number; activityId: number; activityName: string;
   } | null>(null);
   const [telemetryZoom, setTelemetryZoom] = useState<{ start: number; end: number } | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
+  const askButtonRef = useRef<HTMLButtonElement>(null);
+  // Best-effort stretch to frame once the opened activity's records arrive.
+  const [pendingEffortZoom, setPendingEffortZoom] = useState<{ activityId: number; startS: number; endS: number } | null>(null);
   const [smoothGraphs, setSmoothGraphs] = useState(true);
   const [appVersion, setAppVersion] = useState("unknown");
   const [versionBadgeStatus, setVersionBadgeStatus] = useState<VersionBadgeStatus>({ state: "hidden", latestVersion: null });
@@ -481,6 +490,19 @@ export function Dashboard({ onLogout }: Props) {
   const filteredSports = Array.from(new Set(filtered.map((a) => a.sport).filter(Boolean)));
   const filteredDevices = Array.from(new Set(filtered.map((a) => a.device).filter(Boolean)));
   const selectedRecords = tab === "overview" ? overviewRecords : records;
+
+  const closeAsk = useCallback(() => {
+    setAskOpen(false);
+    askButtonRef.current?.focus();
+  }, []);
+
+  // Frame the best-effort stretch on the charts once the opened activity's records are loaded.
+  useEffect(() => {
+    if (!pendingEffortZoom || selectedActivity?.id !== pendingEffortZoom.activityId || records.length < 2) return;
+    const totalS = (records[records.length - 1].timestamp_ms - records[0].timestamp_ms) / 1000;
+    setTelemetryZoom(zoomForEffort(pendingEffortZoom.startS, pendingEffortZoom.endS, totalS));
+    setPendingEffortZoom(null);
+  }, [pendingEffortZoom, selectedActivity, records]);
   const distanceDivisorValue = distanceDivisor(distanceUnit);
   const distanceSuffix = distanceLabel(distanceUnit);
   const filteredTotalDistanceM = filtered.reduce((sum, a) => sum + a.distance_m, 0);
@@ -1138,12 +1160,40 @@ export function Dashboard({ onLogout }: Props) {
           <button className="icon-btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle theme" title={theme === "light" ? t("header.darkMode") : t("header.lightMode")}>
             {theme === "light" ? <IconMoon /> : <IconSun />}
           </button>
+          <button ref={askButtonRef} id="ask-open" className="icon-btn" onClick={() => setAskOpen(true)} aria-label={t("header.ask")} title={t("header.ask")}><IconAsk /></button>
           <button className="icon-btn" onClick={toggleSettings} aria-label={t("header.settings")} title={t("header.settings")}><IconSettings /></button>
           <button className="icon-btn" onClick={() => void onLogout()} aria-label={t("header.logout")} title={t("header.logout")}><IconLogout /></button>
         </div>
       </header>
 
       <SettingsPanel appVersion={appVersion} versionBadgeStatus={versionBadgeStatus} />
+
+      <AskPanel
+        open={askOpen}
+        onClose={closeAsk}
+        activities={activities}
+        distanceUnit={distanceUnit}
+        onOpenActivity={(a, effort) => {
+          setPendingEffortZoom(effort ? { activityId: a.id, ...effort } : null);
+          setTelemetryZoom(null);
+          void selectActivity(a);
+          setTab("individual");
+          closeAsk();
+        }}
+        onCompare={(ids) => {
+          setCompareIds(ids.slice(0, 4));
+          setTab("compare");
+          closeAsk();
+        }}
+        onShowInList={(f) => {
+          setFilterSport(f.sport ?? "all");
+          setSearchQuery("");
+          setMinDurationMinutes(""); setMaxDurationMinutes("");
+          setDateFrom(f.dateFrom); setDateTo(f.dateTo);
+          setIsSidebarCollapsed(false);
+          closeAsk();
+        }}
+      />
 
       {/* ── Body ─────────────────────────────────────────────── */}
       <div className={`app-body ${isSidebarCollapsed ? "sidebar-collapsed" : ""}`}>

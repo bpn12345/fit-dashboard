@@ -1,6 +1,7 @@
 import axios from "axios";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Activity, OverviewStats, RecordPoint } from "../types";
+import type { AiStatus, AskAnswer, ToolOutput, Turn } from "./ask";
 
 type StorageInfo = {
   data_dir: string;
@@ -316,5 +317,37 @@ export const api = {
     }
     const res = await webClient.post("/supporter/donation", { dismissed });
     return res.data;
+  },
+
+  // ── Ask panel (web build only for now) ──
+  async ask(question: string, history: Turn[]): Promise<AskAnswer> {
+    if (isTauriRuntime()) throw new Error(ASK_WEB_ONLY);
+    const res = await webClient.post("/ask", { question, history }, { timeout: 25_000 });
+    return res.data;
+  },
+
+  async askTool(name: string, input: Record<string, unknown>): Promise<ToolOutput> {
+    if (isTauriRuntime()) throw new Error(ASK_WEB_ONLY);
+    const res = await webClient.post("/ask/tool", { name, input });
+    return res.data;
+  },
+
+  async aiStatus(): Promise<AiStatus> {
+    if (isTauriRuntime()) return { key_source: "none", model: "" };
+    const res = await webClient.get("/ai/status");
+    return res.data;
+  },
+
+  async setAiKey(apiKey: string | null): Promise<void> {
+    if (isTauriRuntime()) throw new Error(ASK_WEB_ONLY);
+    await webClient.put("/ai/key", { api_key: apiKey });
+  },
+
+  async recomputeStats(): Promise<{ processed: number; ms: number }> {
+    if (isTauriRuntime()) throw new Error(ASK_WEB_ONLY);
+    const res = await webClient.post("/stats/recompute", {}, { timeout: 300_000 });
+    return res.data;
   }
 };
+
+const ASK_WEB_ONLY = "Ask is available in the web version for now.";

@@ -147,7 +147,13 @@ npm run tauri:dev
 
 # Tauri production build
 npm run tauri:build
+
+# Tests
+npm test                                   # frontend (Vitest)
+cd src-tauri && cargo test --features web  # backend
 ```
+
+For day-to-day use, run the backend as an optimized build (`cargo run --release --features web`): importing is several times faster than the default debug build.
 
 Open http://localhost:5173 in your browser. On first launch, the onboarding screen appears to set up your username and password.
 
@@ -263,6 +269,7 @@ When to use this option:
 3. **Analyze**: Click an activity to view telemetry charts, map path, and performance insights
 4. **Export**: Right-click an activity for single export, or use "Export filtered" for bulk export
 5. **Overview**: Switch to the Overview tab for aggregate statistics across all activities
+6. **Ask** (web version): Click the Ask button in the header to ask about your activities, e.g. "fastest 5k" or "km per month this year". Suggested questions work without any setup. To ask your own questions, add an Anthropic API key in **Settings → AI assistant** (or set `ANTHROPIC_API_KEY` before starting the backend). Only the question and numbers (dates, distances, times, IDs) are sent to Claude, never activity names or GPS.
 
 ## Export Formats
 
@@ -364,6 +371,11 @@ All endpoints require the `X-Session` header after authentication (except `/api/
 | `GET` | `/api/records/:id` | Telemetry records with `?resolution_ms=` downsampling |
 | `PATCH` | `/api/activities/:id` | Rename activity |
 | `DELETE` | `/api/activities/:id` | Delete activity |
+| `POST` | `/api/ask` | Ask a question (`{question, history}`); needs an Anthropic API key |
+| `POST` | `/api/ask/tool` | Run one Ask query tool directly (used by suggested questions) |
+| `GET` | `/api/ai/status` | Where the Anthropic key comes from, and the model |
+| `PUT` | `/api/ai/key` | Save (`{api_key}`) or remove (`{api_key: null}`) the Anthropic key |
+| `POST` | `/api/stats/recompute` | Recompute best efforts and activity stats |
 
 ## Configuration
 
@@ -373,6 +385,8 @@ All endpoints require the `X-Session` header after authentication (except `/api/
 | API Base | `http://localhost:8080` | Backend URL, configurable via `VITE_API_BASE` env var |
 | Resolution | 10,000 ms | Default telemetry downsampling interval for chart queries |
 | Export Resolution | 1,000 ms | Higher-resolution records used during export operations |
+| Anthropic API key | none | For the Ask panel. `ANTHROPIC_API_KEY` env var, or saved encrypted via Settings → AI assistant |
+| Ask model | `claude-opus-5-5` | Stored as the `ai.model` setting |
 
 ## Security
 
