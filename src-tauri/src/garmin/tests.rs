@@ -162,3 +162,179 @@ async fn remembers_activities_without_a_fit_file_and_skips_them_next_sync() -> R
     assert!(progress.errors.is_empty());
     Ok(())
 }
+
+fn test_app(directory: &Path) -> Result<AppState> {
+    let fit_dir = directory.join("fit-files");
+    fs::create_dir_all(&fit_dir)?;
+    Ok(AppState::new(
+        Database::new(":memory:")?,
+        StorageInfo {
+            data_dir: directory.to_string_lossy().into_owned(),
+            db_path: ":memory:".into(),
+            fit_files_dir: fit_dir.to_string_lossy().into_owned(),
+        },
+    ))
+}
+
+type Listings = Arc<Mutex<Vec<(String, String)>>>;
+
+/// A Garmin mock whose listing answers from `pages` (keyed by sort order and offset), records every
+/// listing request as (sortOrder, start) and every download ID.
+async fn serve_mock(
+    pages: HashMap<(&'static str, &'static str), serde_json::Value>,
+) -> Result<(String, Listings, Arc<Mutex<Vec<i64>>>, tokio::task::JoinHandle<()>)> {
+    let listings: Listings = Arc::default();
+    let downloads = Arc::new(Mutex::new(Vec::<i64>::new()));
+    let (seen_lists, seen_downloads) = (listings.clone(), downloads.clone());
+    let pages = Arc::new(pages);
+    let mock = Router::new()
+        .route(TOKEN_PATH, post(|| async { "test-token" }))
+        .route(ACTIVITIES_PATH, get(move |Query(query): Query<HashMap<String, String>>| {
+            let (pages, seen) = (pages.clone(), seen_lists.clone());
+            async move {
+                let order = query["sortOrder"].clone();
+                let start = query["start"].clone();
+                seen.lock().unwrap().push((order.clone(), start.clone()));
+                let page = pages
+                    .iter()
+                    .find(|((o, s), _)| *o == order && *s == start)
+                    .map(|(_, page)| page.clone())
+                    .unwrap_or_else(|| json!([]));
+                Json(page)
+            }
+        }))
+        .route(&format!("{DOWNLOAD_PATH}/{{id}}"), get(move |RoutePath(id): RoutePath<i64>| {
+            let seen = seen_downloads.clone();
+            async move {
+                seen.lock().unwrap().push(id);
+                FIT_BYTES.to_vec()
+            }
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, mock).await;
+    });
+    Ok((format!("http://{address}"), listings, downloads, server))
+}
+
+fn recent_full_listing(app: &AppState) -> Result<()> {
+    app.db.set_setting(FULL_LIST_SETTING, &unix_now().to_string())
+}
+
+#[tokio::test]
+async fn an_up_to_date_sync_reads_only_the_newest_page() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let app = test_app(directory.path())?;
+    let fit_dir = Path::new(&app.storage.fit_files_dir).to_path_buf();
+    fs::write(fit_dir.join("garmin_301.fit"), FIT_BYTES)?;
+    fs::write(fit_dir.join("garmin_302.fit"), FIT_BYTES)?;
+    recent_full_listing(&app)?;
+    let (base, listings, downloads, server) = serve_mock(HashMap::from([
+        (("desc", "0"), json!([{ "activityId": 302, "beginTimestamp": 2000 }, { "activityId": 301, "beginTimestamp": 1000 }])),
+        (("desc", "2"), json!([{ "activityId": 300, "beginTimestamp": 500 }])),
+    ]))
+    .await?;
+
+    app.garmin.state.lock().unwrap().progress = Some(SyncProgress::default());
+    run_sync(&app, "test-key", &base).await?;
+    server.abort();
+
+    assert_eq!(*listings.lock().unwrap(), vec![("desc".into(), "0".into())]);
+    assert!(downloads.lock().unwrap().is_empty());
+    assert_eq!(app.garmin.state.lock().unwrap().progress.as_ref().unwrap().total, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn new_activities_are_found_newest_first_until_a_known_page() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let app = test_app(directory.path())?;
+    fs::write(Path::new(&app.storage.fit_files_dir).join("garmin_301.fit"), FIT_BYTES)?;
+    recent_full_listing(&app)?;
+    let (base, listings, downloads, server) = serve_mock(HashMap::from([
+        (("desc", "0"), json!([{ "activityId": 303, "beginTimestamp": 3000 }, { "activityId": 302, "beginTimestamp": 2000 }])),
+        (("desc", "2"), json!([{ "activityId": 301, "beginTimestamp": 1000 }])),
+        (("desc", "3"), json!([{ "activityId": 300, "beginTimestamp": 500 }])),
+    ]))
+    .await?;
+
+    app.garmin.state.lock().unwrap().progress = Some(SyncProgress::default());
+    run_sync(&app, "test-key", &base).await?;
+    server.abort();
+
+    let starts: Vec<_> = listings.lock().unwrap().iter().map(|(_, s)| s.clone()).collect();
+    assert_eq!(starts, vec!["0", "2"], "stops after the first page that is all known");
+    assert_eq!(*downloads.lock().unwrap(), vec![303, 302]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_full_listing_runs_first_and_again_after_30_days() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let app = test_app(directory.path())?;
+    fs::write(Path::new(&app.storage.fit_files_dir).join("garmin_401.fit"), FIT_BYTES)?;
+    let (base, listings, downloads, server) = serve_mock(HashMap::from([
+        (("asc", "0"), json!([{ "activityId": 400 }, { "activityId": 401 }])),
+        (("desc", "0"), json!([{ "activityId": 401 }, { "activityId": 400 }])),
+    ]))
+    .await?;
+
+    // Never listed in full: the whole history is read, oldest first, and the time is remembered.
+    app.garmin.state.lock().unwrap().progress = Some(SyncProgress::default());
+    run_sync(&app, "test-key", &base).await?;
+    assert_eq!(
+        *listings.lock().unwrap(),
+        vec![("asc".into(), "0".into()), ("asc".into(), "2".into())]
+    );
+    assert_eq!(*downloads.lock().unwrap(), vec![400]);
+    assert!(app.db.get_setting(FULL_LIST_SETTING)?.is_some());
+
+    // Fresh full listing: next sync is incremental.
+    listings.lock().unwrap().clear();
+    app.garmin.state.lock().unwrap().progress = Some(SyncProgress::default());
+    run_sync(&app, "test-key", &base).await?;
+    assert_eq!(*listings.lock().unwrap(), vec![("desc".into(), "0".into())]);
+
+    // 31 days later: a full listing again.
+    let stale = unix_now() - 31 * 24 * 3600;
+    app.db.set_setting(FULL_LIST_SETTING, &stale.to_string())?;
+    listings.lock().unwrap().clear();
+    app.garmin.state.lock().unwrap().progress = Some(SyncProgress::default());
+    run_sync(&app, "test-key", &base).await?;
+    server.abort();
+    assert_eq!(listings.lock().unwrap()[0].0, "asc");
+    Ok(())
+}
+
+#[tokio::test]
+async fn falls_back_to_a_full_listing_if_garmin_ignores_newest_first() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let app = test_app(directory.path())?;
+    fs::write(Path::new(&app.storage.fit_files_dir).join("garmin_501.fit"), FIT_BYTES)?;
+    recent_full_listing(&app)?;
+    // Garmin answers oldest first even though newest first was asked for.
+    let page = json!([{ "activityId": 501, "beginTimestamp": 1000 }, { "activityId": 502, "beginTimestamp": 2000 }]);
+    let (base, listings, downloads, server) = serve_mock(HashMap::from([
+        (("desc", "0"), page.clone()),
+        (("asc", "0"), page),
+    ]))
+    .await?;
+
+    app.garmin.state.lock().unwrap().progress = Some(SyncProgress::default());
+    run_sync(&app, "test-key", &base).await?;
+    server.abort();
+
+    assert_eq!(listings.lock().unwrap()[1].0, "asc", "unordered page must trigger a full listing");
+    assert_eq!(*downloads.lock().unwrap(), vec![502]);
+    Ok(())
+}
+
+#[test]
+fn list_mode_uses_the_last_full_listing_time() {
+    let now = 1_800_000_000;
+    assert_eq!(list_mode(None, now), ListMode::Full);
+    assert_eq!(list_mode(Some("not a number"), now), ListMode::Full);
+    assert_eq!(list_mode(Some(&(now - 3600).to_string()), now), ListMode::NewestFirst);
+    assert_eq!(list_mode(Some(&(now - 31 * 24 * 3600).to_string()), now), ListMode::Full);
+}

@@ -588,6 +588,14 @@ async fn list_sync_files(
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     ensure_session(&state, &headers)?;
+    let started = std::time::Instant::now();
+    let imported_names: std::collections::HashSet<String> = state
+        .db
+        .activity_file_names()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .into_iter()
+        .collect();
+    let (mut scanned, mut skipped_by_name) = (0_usize, 0_usize);
     let mut files = Vec::new();
     let mut dir = tokio::fs::read_dir(&state.storage.fit_files_dir)
         .await
@@ -600,6 +608,12 @@ async fn list_sync_files(
     {
         let path = entry.path();
         if is_supported_activity_file(&path) {
+            scanned += 1;
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            if already_imported_by_name(name, &imported_names) {
+                skipped_by_name += 1;
+                continue;
+            }
             let bytes = match tokio::fs::read(&path).await {
                 Ok(b) => b,
                 Err(_) => continue,
@@ -620,7 +634,21 @@ async fn list_sync_files(
     }
 
     files.sort();
+    tracing::info!(
+        scanned,
+        skipped_by_name,
+        to_import = files.len(),
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "listed sync files"
+    );
     Ok(Json(serde_json::json!(files)))
+}
+
+/// Garmin downloads are named after the Garmin activity ID (`garmin_<id>.fit`), so one whose name
+/// is already in the database is that same activity and needs no reading or hashing. Other names,
+/// such as manual uploads, can repeat with different contents, so they are still hashed.
+fn already_imported_by_name(name: &str, imported: &std::collections::HashSet<String>) -> bool {
+    name.to_ascii_lowercase().starts_with("garmin_") && imported.contains(name)
 }
 
 #[derive(Deserialize)]
@@ -1266,4 +1294,22 @@ async fn distance_ranking(
         tracing::warn!(error = %e, key = %key, "distance ranking failed");
         StatusCode::BAD_REQUEST
     })
+}
+
+#[cfg(test)]
+mod sync_list_tests {
+    use super::already_imported_by_name;
+    use std::collections::HashSet;
+
+    #[test]
+    fn garmin_files_already_in_the_database_are_skipped_by_name() {
+        let imported: HashSet<String> =
+            ["garmin_101.fit", "Morning_Run.fit"].iter().map(|s| s.to_string()).collect();
+        assert!(already_imported_by_name("garmin_101.fit", &imported));
+        assert!(!already_imported_by_name("garmin_102.fit", &imported), "new download");
+        assert!(
+            !already_imported_by_name("Morning_Run.fit", &imported),
+            "non-Garmin names can repeat, so they are hashed"
+        );
+    }
 }

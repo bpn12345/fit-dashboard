@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { api, apiErrorMessage, type GarminStatus, type GarminSyncProgress } from "../lib/api";
 import { useTranslation } from "../lib/i18n";
 import { openExternalLink } from "../lib/links";
+import { garminResult } from "../lib/garmin";
 
 type Dialog = { type: "progress" } | { type: "error"; message: string };
+type ImportResult = { imported: number } | null;
+/** The import that runs right after a Garmin download; `result` null means it failed. */
+type ImportState = { status: "running" } | { status: "done"; result: ImportResult };
 
-function GarminSyncDialog({ dialog, progress, onClose }: {
+function GarminSyncDialog({ dialog, progress, importState, onClose }: {
   dialog: Dialog;
   progress: GarminSyncProgress | null;
+  importState: ImportState | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -21,8 +26,11 @@ function GarminSyncDialog({ dialog, progress, onClose }: {
     onClose();
   }
 
-  const finished = progress?.phase === "finished";
+  const downloadFinished = progress?.phase === "finished";
+  const importing = downloadFinished && importState?.status === "running";
+  const finished = downloadFinished && !importing;
   const hasTotal = !!progress?.total;
+  const result = finished && importState?.status === "done" ? garminResult(progress.downloaded, importState.result) : null;
   return (
     <dialog className="bulk-progress-modal garmin-sync-dialog" ref={ref} aria-labelledby="garmin-sync-title" onCancel={(event) => {
       event.preventDefault();
@@ -33,7 +41,13 @@ function GarminSyncDialog({ dialog, progress, onClose }: {
         <p className="garmin-error" role="alert">{dialog.message}</p>
       ) : (
         <>
-          {!finished && (
+          {importing && (
+            <>
+              <progress className="garmin-progress" aria-label={t("garmin.importing")} />
+              <p className="small" role="status">{t("garmin.importing")}</p>
+            </>
+          )}
+          {!downloadFinished && (
             <>
               <progress
                 className="garmin-progress"
@@ -48,7 +62,13 @@ function GarminSyncDialog({ dialog, progress, onClose }: {
               </p>
             </>
           )}
-          {finished && (
+          {result && (
+            <div role="status" className="garmin-result">
+              <p>{t(result.key, result.params)}</p>
+              {(progress?.without_fit ?? 0) > 0 && <p className="small">{t("garmin.withoutFit", { count: progress?.without_fit ?? 0 })}</p>}
+            </div>
+          )}
+          {finished && !result && (
             <div role="status" className="garmin-result">
               {progress.downloaded > 0 && (
                 <p>{t(progress.downloaded === 1 ? "garmin.oneDownloaded" : "garmin.filesDownloaded", { count: progress.downloaded })} {t("garmin.importDownloaded")}</p>
@@ -71,8 +91,13 @@ function GarminSyncDialog({ dialog, progress, onClose }: {
   );
 }
 
-export function useGarminSettings(open: boolean) {
+export function useGarminSettings(open: boolean, importNewFiles: () => Promise<ImportResult>) {
   const { t } = useTranslation();
+  const [importState, setImportState] = useState<ImportState | null>(null);
+  // The polling effect outlives renders; always call the newest import function.
+  const importRef = useRef(importNewFiles);
+  importRef.current = importNewFiles;
+  const importingRef = useRef(false);
   const [status, setStatus] = useState<GarminStatus | null>(null);
   const [key, setKey] = useState("");
   const [loading, setLoading] = useState(true);
@@ -112,8 +137,20 @@ export function useGarminSettings(open: boolean) {
         const value = await api.getGarminStatus();
         if (cancelled) return;
         setStatus(value);
-        if (value.progress?.phase === "finished" && value.progress.errors.length > 0) {
-          setDialog({ type: "progress" });
+        if (value.progress?.phase === "finished") {
+          if (value.progress.errors.length > 0) setDialog({ type: "progress" });
+          // Bring what was downloaded (and anything left over from earlier) into the dashboard.
+          // This effect is cleaned up as soon as the phase is finished, so the import must not
+          // depend on `cancelled`; the ref keeps it to one import per sync.
+          if (!importingRef.current) {
+            importingRef.current = true;
+            setImportState({ status: "running" });
+            void importRef.current()
+              .catch(() => null)
+              .then((result) => setImportState({ status: "done", result }))
+              .finally(() => { importingRef.current = false; });
+          }
+          return;
         }
       } catch (error) {
         if (!cancelled && !reportedError) {
@@ -147,6 +184,7 @@ export function useGarminSettings(open: boolean) {
     if (!canSync) return;
     setDialog({ type: "progress" });
     if (running) return;
+    setImportState(null);
     setAction("starting");
     try {
       const progress = await api.startGarminSync();
@@ -198,6 +236,7 @@ export function useGarminSettings(open: boolean) {
     <GarminSyncDialog
       dialog={dialog}
       progress={action === "starting" ? null : progress ?? null}
+      importState={importState}
       onClose={() => setDialog(null)}
     />
   );

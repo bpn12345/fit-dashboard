@@ -187,8 +187,9 @@ The desktop app runs the Rust backend natively with Tauri IPC — no web server 
 
 1. Create a key in [Garmin Connect’s Personal API Key settings](https://connect.garmin.com/app/settings/personalApiToken).
 2. In FIT Dashboard, open **Settings → Garmin Connect**, paste the key, and click **Save**. FIT Dashboard stores the encrypted key in its local app data directory, which is on the server for web installations.
-3. Click **Sync FIT files** to download new Garmin activities into the FIT files folder.
-4. When the download finishes, click **Sync** in the sidebar to import the files.
+3. Click **Sync FIT files**. It downloads only the activities that are not on this computer yet, then imports into the dashboard every file in the FIT files folder that is not in the database, including files downloaded earlier but never imported.
+   - A sync lists your Garmin activities newest first and stops at the first page that is already all here, so an up-to-date sync takes about a second. The whole history is listed on the first sync and then every 30 days, to catch anything an interrupted sync missed.
+   - **Sync** in the sidebar still imports whatever is in the FIT files folder. Garmin downloads already in the database are skipped by file name, without reading them again.
 
 ### Option B: Bulk export all data
 
