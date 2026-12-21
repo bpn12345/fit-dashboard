@@ -27,6 +27,31 @@ const PAGE_SIZE: i32 = 99;
 const REQUEST_INTERVAL: Duration = Duration::from_secs(1);
 const RATE_LIMIT_RETRIES: u32 = 3;
 const MAX_DOWNLOAD_BYTES: usize = 64 * 1024 * 1024;
+/// Settings key holding when (unix seconds) the whole Garmin history was last listed.
+const FULL_LIST_SETTING: &str = "garmin.last_full_list";
+/// How often the whole history is listed again, to catch activities an earlier sync missed.
+const FULL_LIST_EVERY_S: i64 = 30 * 24 * 3600;
+
+/// Full: every page, oldest first. NewestFirst: newest first, stopping at the first page that is
+/// already all on this computer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ListMode {
+    Full,
+    NewestFirst,
+}
+
+fn list_mode(last_full_list: Option<&str>, now_s: i64) -> ListMode {
+    match last_full_list.and_then(|value| value.trim().parse::<i64>().ok()) {
+        Some(at) if now_s - at < FULL_LIST_EVERY_S => ListMode::NewestFirst,
+        _ => ListMode::Full,
+    }
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -166,6 +191,7 @@ fn running(state: &SyncState) -> Option<&SyncProgress> {
 #[serde(rename_all = "camelCase")]
 struct ActivitySummary {
     activity_id: i64,
+    begin_timestamp: Option<i64>,
     is_manual_activity: Option<bool>,
     manual_activity: Option<bool>,
 }
@@ -181,19 +207,31 @@ async fn run_sync(app: &AppState, api_key: &str, base_url: &str) -> Result<()> {
     let token = access_token(&client, sync, base_url, api_key)
         .await
         .context("Could not authenticate with Garmin")?;
-    let activities = list_activities(&client, sync, base_url, &token)
-        .await
-        .context("Could not list Garmin activities")?;
     let app_for_scan = app.clone();
     let local_ids = tokio::task::spawn_blocking(move || local_activity_ids(&app_for_scan))
         .await?
         .context("Could not check local FIT files and imported activities")?;
+    let mut mode = list_mode(
+        app.db.get_setting(FULL_LIST_SETTING)?.as_deref(),
+        unix_now(),
+    );
+    let mut listing = list_activities(&client, sync, base_url, &token, mode, &local_ids)
+        .await
+        .context("Could not list Garmin activities")?;
+    if listing.is_none() {
+        tracing::warn!("Garmin did not list activities newest first; listing the whole history");
+        mode = ListMode::Full;
+        listing = list_activities(&client, sync, base_url, &token, mode, &local_ids)
+            .await
+            .context("Could not list Garmin activities")?;
+    }
+    let (activities, pages) = listing.context("Garmin activity list is out of order")?;
     let listed = activities.len();
     let pending: Vec<_> = activities
         .into_iter()
         .filter(|activity| !local_ids.contains(&activity.activity_id))
         .collect();
-    tracing::info!(listed, already_known = listed - pending.len(), pending = pending.len(), "Garmin sync listed activities");
+    tracing::info!(listed, already_known = listed - pending.len(), pending = pending.len(), pages, mode = ?mode, "Garmin sync listed activities");
 
     sync.update_progress(|progress| {
         progress.phase = Phase::Downloading;
@@ -238,6 +276,18 @@ async fn run_sync(app: &AppState, api_key: &str, base_url: &str) -> Result<()> {
             }
         });
     }
+    let clean = app
+        .garmin
+        .state
+        .lock()
+        .expect("Garmin sync mutex poisoned")
+        .progress
+        .as_ref()
+        .is_some_and(|progress| progress.errors.is_empty());
+    // Only a full listing whose downloads all worked proves nothing older is missing.
+    if mode == ListMode::Full && clean {
+        app.db.set_setting(FULL_LIST_SETTING, &unix_now().to_string())?;
+    }
     Ok(())
 }
 
@@ -260,22 +310,32 @@ async fn access_token(
     credential_header("Bearer", token.trim()).context("Garmin returned an invalid access token")
 }
 
+/// Lists Garmin activities. In `NewestFirst` mode it stops after the first page whose activities
+/// are all in `known`, and returns `None` if Garmin did not actually answer newest first.
 async fn list_activities(
     client: &Client,
     sync: &GarminSync,
     base_url: &str,
     token: &HeaderValue,
-) -> Result<Vec<ActivitySummary>> {
+    mode: ListMode,
+    known: &HashSet<i64>,
+) -> Result<Option<(Vec<ActivitySummary>, usize)>> {
+    let sort_order = match mode {
+        ListMode::Full => "asc",
+        ListMode::NewestFirst => "desc",
+    };
     let mut start = 0_i32;
+    let mut pages = 0;
     let mut seen = HashSet::new();
     let mut activities = Vec::new();
+    let mut previous_begin: Option<i64> = None;
     loop {
         let request = client
             .get(format!("{base_url}{ACTIVITIES_PATH}"))
             .query(&[
                 ("start", start.to_string()),
                 ("limit", PAGE_SIZE.to_string()),
-                ("sortOrder", "asc".into()),
+                ("sortOrder", sort_order.into()),
                 ("excludeChildren", "false".into()),
             ])
             .header(AUTHORIZATION, token.clone())
@@ -286,10 +346,20 @@ async fn list_activities(
             .json()
             .await
             .context("Invalid activity list from Garmin")?;
+        pages += 1;
         if page.is_empty() {
-            return Ok(activities);
+            return Ok(Some((activities, pages)));
+        }
+        if mode == ListMode::NewestFirst {
+            for begin in page.iter().filter_map(|activity| activity.begin_timestamp) {
+                if previous_begin.is_some_and(|previous| begin > previous) {
+                    return Ok(None);
+                }
+                previous_begin = Some(begin);
+            }
         }
         let page_len = i32::try_from(page.len())?;
+        let all_known = page.iter().all(|activity| known.contains(&activity.activity_id));
         let previous_count = seen.len();
         for activity in page {
             ensure!(
@@ -304,6 +374,9 @@ async fn list_activities(
             seen.len() > previous_count,
             "Garmin returned a repeated page of activities"
         );
+        if mode == ListMode::NewestFirst && all_known {
+            return Ok(Some((activities, pages)));
+        }
         start = start
             .checked_add(page_len)
             .context("Garmin activity list is too large")?;
