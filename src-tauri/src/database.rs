@@ -493,6 +493,19 @@ impl Database {
         Ok(())
     }
 
+    /// Startup check: recomputes everything once after the statistics change (see
+    /// `best_efforts::STATS_VERSION`), otherwise fills in only activities without statistics.
+    pub fn ensure_activity_stats(&self) -> Result<usize> {
+        const KEY: &str = "stats.version";
+        let current = self.get_setting(KEY)?;
+        let outdated = current.as_deref() != Some(best_efforts::STATS_VERSION);
+        let processed = self.backfill_activity_stats(outdated)?;
+        if outdated {
+            self.set_setting(KEY, best_efforts::STATS_VERSION)?;
+        }
+        Ok(processed)
+    }
+
     /// Computes statistics for every activity that has none yet. With `all`, recomputes everything.
     /// Returns how many activities were processed.
     pub fn backfill_activity_stats(&self, all: bool) -> Result<usize> {

@@ -158,7 +158,8 @@ fn count(conn: &Connection, wh: &str, params: &[DbValue]) -> Result<i64> {
 fn best_effort(db: &Database, i: BestEffortInput) -> Result<ToolOutput> {
     let key = i.distance.trim().to_lowercase();
     if !crate::best_efforts::EFFORT_DISTANCES.iter().any(|(k, _)| *k == key) {
-        bail!("Unknown distance {:?}; use one of 1k, 5k, 10k, half, marathon", i.distance);
+        let keys: Vec<&str> = crate::best_efforts::EFFORT_DISTANCES.iter().map(|(k, _)| *k).collect();
+        bail!("Unknown distance {:?}; use one of {}", i.distance, keys.join(", "));
     }
     let mut params = vec![DbValue::Text(key.clone())];
     let wh = where_clause(&i.filters, &mut params)?;
@@ -295,7 +296,8 @@ pub fn tool_definitions() -> Value {
             "description": "Fastest stretch of a set distance inside activities (like a watch's personal records). Use for 'fastest 5k', 'best 10k this year'. Returns the stretch time and where it is in the activity.",
             "strict": true,
             "input_schema": with(json!({
-                "distance": {"type": "string", "enum": ["1k", "5k", "10k", "half", "marathon"]},
+                "distance": {"type": "string", "enum": crate::best_efforts::EFFORT_DISTANCES.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
+                    "description": "400m, 1k, 1mi (1 mile), 5k, 10k, 15k, 10mi (10 miles), half (marathon), marathon."},
                 "limit": {"type": ["integer", "null"], "description": "1-10, default 5."}
             }))
         },
@@ -454,6 +456,17 @@ pub(crate) mod tests {
         ] {
             assert!(run_tool(&db, name, &input).is_err(), "{name} {input} should fail");
         }
+    }
+
+    #[test]
+    fn stats_are_recomputed_once_when_the_stats_version_changes() {
+        let db = db();
+        db.set_setting("stats.version", "1").unwrap();
+        assert_eq!(db.ensure_activity_stats().unwrap(), 4, "old version: recompute every activity");
+        assert_eq!(db.get_setting("stats.version").unwrap().as_deref(), Some(crate::best_efforts::STATS_VERSION));
+        assert_eq!(db.ensure_activity_stats().unwrap(), 0, "current version and complete: nothing to do");
+        let mile = run_tool(&db, "best_effort", &json!({"distance": "1mi", "limit": 1})).unwrap();
+        assert_eq!(mile.rows[0]["effort_duration_s"], json!(402.3));
     }
 
     #[test]

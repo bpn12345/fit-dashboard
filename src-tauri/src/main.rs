@@ -11,6 +11,7 @@ mod fit_parser;
 mod garmin;
 mod garmin_key;
 mod models;
+mod records;
 #[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod server;
 mod state;
@@ -131,7 +132,7 @@ async fn main() -> Result<()> {
         let db = state.db.clone();
         std::thread::spawn(move || {
             let started = std::time::Instant::now();
-            match db.backfill_activity_stats(false) {
+            match db.ensure_activity_stats() {
                 Ok(0) => {}
                 Ok(n) => tracing::info!(activities = n, ms = started.elapsed().as_millis() as u64, "activity stats backfilled"),
                 Err(e) => tracing::warn!(error = %e, "activity stats backfill failed"),
