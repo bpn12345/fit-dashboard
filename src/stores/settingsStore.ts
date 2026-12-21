@@ -17,7 +17,6 @@ type SettingsState = {
   overviewTableDays: number;
   hrZoneBounds: number[];
   supporterBadge: boolean;
-  donationDismissed: boolean;
   showSettings: boolean;
   hydrate: () => void;
   toggleSettings: () => void;
@@ -31,7 +30,6 @@ type SettingsState = {
   loadSupporterStatus: () => Promise<void>;
   verifySupporterCode: (code: string) => Promise<boolean>;
   removeSupporterBadge: () => Promise<void>;
-  dismissDonationBanner: () => void;
 };
 
 const STORAGE_KEY = "fitDashboard.settings";
@@ -39,13 +37,12 @@ const STORAGE_KEY = "fitDashboard.settings";
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   theme: "light",
   language: "en",
-  distanceUnit: "km",
+  distanceUnit: "mi",
   timeFormat: "24h",
   mapStyle: "default",
   overviewTableDays: 7,
   hrZoneBounds: [...DEFAULT_HR_ZONE_BOUNDS],
   supporterBadge: false,
-  donationDismissed: false,
   showSettings: false,
 
   hydrate: () => {
@@ -56,7 +53,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       set({
         theme: parsed.theme ?? "light",
         language: parsed.language ?? "en",
-        distanceUnit: parsed.distanceUnit ?? "km",
+        distanceUnit: parsed.distanceUnit ?? "mi",
         timeFormat: parsed.timeFormat ?? "24h",
         mapStyle: parsed.mapStyle ?? "default",
         overviewTableDays: Number.isFinite(parsed.overviewTableDays) ? Math.max(1, Math.round(parsed.overviewTableDays)) : 7,
@@ -109,11 +106,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   loadSupporterStatus: async () => {
     try {
-      const [badgeActive, dismissed] = await Promise.all([
-        api.getSupporterStatus(),
-        api.getDonationDismissed(),
-      ]);
-      set({ supporterBadge: badgeActive, donationDismissed: dismissed });
+      set({ supporterBadge: await api.getSupporterStatus() });
     } catch (err) {
       console.warn("Failed to load supporter status from backend:", err);
     }
@@ -123,7 +116,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     try {
       const valid = await api.verifySupporterCode(code);
       if (valid) {
-        set({ supporterBadge: true, donationDismissed: true });
+        set({ supporterBadge: true });
       }
       return valid;
     } catch (err) {
@@ -134,21 +127,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   removeSupporterBadge: async () => {
     try {
-      await Promise.all([
-        api.setSupporterStatus(false),
-        api.setDonationDismissed(false),
-      ]);
-      set({ supporterBadge: false, donationDismissed: false });
+      await api.setSupporterStatus(false);
+      set({ supporterBadge: false });
     } catch (err) {
       console.error("Failed to remove supporter badge:", err);
     }
-  },
-
-  dismissDonationBanner: () => {
-    set({ donationDismissed: true });
-    api.setDonationDismissed(true).catch((err) =>
-      console.warn("Failed to persist donation dismissed state:", err)
-    );
   },
 }));
 

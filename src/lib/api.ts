@@ -305,22 +305,6 @@ export const api = {
     return res.data;
   },
 
-  async getDonationDismissed(): Promise<boolean> {
-    if (isTauriRuntime()) {
-      return invoke<boolean>("get_donation_dismissed");
-    }
-    const res = await webClient.get("/supporter/donation");
-    return res.data;
-  },
-
-  async setDonationDismissed(dismissed: boolean): Promise<boolean> {
-    if (isTauriRuntime()) {
-      return invoke<boolean>("set_donation_dismissed", { dismissed });
-    }
-    const res = await webClient.post("/supporter/donation", { dismissed });
-    return res.data;
-  },
-
   // ── Ask panel (web build only for now) ──
   async ask(question: string, history: Turn[]): Promise<AskAnswer> {
     if (isTauriRuntime()) throw new Error(ASK_WEB_ONLY);
