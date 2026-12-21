@@ -29,6 +29,28 @@ pub struct DistanceRecord {
     pub attempts: i64,
 }
 
+/// An activity left out of records because its average speed is impossible for its sport
+/// (usually a ride or drive recorded as a run).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ExcludedActivity {
+    pub activity_id: i64,
+    pub date: String,
+    pub avg_speed_m_s: f64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct PersonalRecords {
+    pub distances: Vec<DistanceRecord>,
+    pub excluded: Vec<ExcludedActivity>,
+}
+
+/// SQL condition (activities aliased `a`) for an activity whose overall average speed is
+/// possible for its sport. On foot the limit is 6.5 m/s (2:34 per km), above 5k world-record
+/// pace; other sports get 40 m/s. Records, ranks and the Ask panel all use it.
+pub const PLAUSIBLE_SQL: &str = "(a.duration_s > 0 AND a.distance_m / a.duration_s <= CASE \
+    WHEN lower(a.sport) LIKE '%run%' OR lower(a.sport) LIKE '%walk%' OR lower(a.sport) LIKE '%hik%' THEN 6.5 \
+    ELSE 40.0 END)";
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct RankedEffort {
     pub key: &'static str,
@@ -59,13 +81,13 @@ const EFFORT_COLS: &str = "e.activity_id, CAST(CAST(a.start_ts_utc AS DATE) AS V
     e.start_offset_s, e.end_offset_s, e.distance_m";
 
 /// Records for every tracked distance, for one sport (case-insensitive).
-pub fn personal_records(db: &Database, sport: &str) -> Result<Vec<DistanceRecord>> {
+pub fn personal_records(db: &Database, sport: &str) -> Result<PersonalRecords> {
     db.with_conn(|conn| {
         let mut out = Vec::new();
         for (key, distance_m) in EFFORT_DISTANCES {
             let mut stmt = conn.prepare(&format!(
                 "SELECT {EFFORT_COLS} FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id \
-                 WHERE e.effort_key = ?1 AND lower(a.sport) = lower(?2) ORDER BY a.start_ts_utc, e.activity_id"
+                 WHERE e.effort_key = ?1 AND lower(a.sport) = lower(?2) AND {PLAUSIBLE_SQL} ORDER BY a.start_ts_utc, e.activity_id"
             ))?;
             let chronological = stmt.query_map(params![key, sport], row)?.collect::<duckdb::Result<Vec<_>>>()?;
 
@@ -80,22 +102,33 @@ pub fn personal_records(db: &Database, sport: &str) -> Result<Vec<DistanceRecord
             top.truncate(3);
             out.push(DistanceRecord { key, distance_m, top, progression, attempts: chronological.len() as i64 });
         }
-        Ok(out)
+        let mut stmt = conn.prepare(&format!(
+            "SELECT a.id, CAST(CAST(a.start_ts_utc AS DATE) AS VARCHAR), a.distance_m / NULLIF(a.duration_s, 0) \
+             FROM activities a WHERE lower(a.sport) = lower(?1) AND NOT {PLAUSIBLE_SQL} ORDER BY a.start_ts_utc"
+        ))?;
+        let excluded = stmt
+            .query_map(params![sport], |r| {
+                Ok(ExcludedActivity { activity_id: r.get(0)?, date: r.get(1)?, avg_speed_m_s: r.get::<_, Option<f64>>(2)?.unwrap_or(0.0) })
+            })?
+            .collect::<duckdb::Result<Vec<_>>>()?;
+        Ok(PersonalRecords { distances: out, excluded })
     })
 }
 
 /// One activity's best efforts, each ranked against every activity of the same sport.
 pub fn activity_efforts(db: &Database, activity_id: i64) -> Result<Vec<RankedEffort>> {
     db.with_conn(|conn| {
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "WITH same_sport AS (
                  SELECT e.* FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id
-                 WHERE lower(a.sport) = (SELECT lower(sport) FROM activities WHERE id = ?1))
+                 WHERE lower(a.sport) = (SELECT lower(sport) FROM activities WHERE id = ?1) AND {PLAUSIBLE_SQL})
              SELECT e.effort_key, e.distance_m, e.duration_s, e.start_offset_s, e.end_offset_s,
                     (SELECT COUNT(*) FROM same_sport s WHERE s.effort_key = e.effort_key AND s.duration_s < e.duration_s) + 1,
                     (SELECT COUNT(*) FROM same_sport s WHERE s.effort_key = e.effort_key)
-             FROM activity_best_efforts e WHERE e.activity_id = ?1 ORDER BY e.distance_m",
-        )?;
+             FROM activity_best_efforts e
+             WHERE e.activity_id = ?1 AND e.activity_id IN (SELECT activity_id FROM same_sport)
+             ORDER BY e.distance_m"
+        ))?;
         let rows = stmt.query_map(params![activity_id], |r| {
             let key: String = r.get(0)?;
             let distance_m: f64 = r.get(1)?;
@@ -136,7 +169,7 @@ mod tests {
 
     #[test]
     fn records_list_every_distance_with_the_fastest_three() {
-        let recs = personal_records(&db(), "running").unwrap();
+        let recs = personal_records(&db(), "running").unwrap().distances;
         assert_eq!(recs.len(), EFFORT_DISTANCES.len());
         let five = find(&recs, "5k");
         assert_eq!(five.attempts, 3);
@@ -150,7 +183,7 @@ mod tests {
 
     #[test]
     fn progression_lists_each_time_the_record_was_broken() {
-        let recs = personal_records(&db(), "running").unwrap();
+        let recs = personal_records(&db(), "running").unwrap().distances;
         let five = find(&recs, "5k");
         // Dec 2025 set it, Jan 2026 was slower (not a record), Feb 2026 broke it.
         assert_eq!(five.progression.iter().map(|e| e.date.as_str()).collect::<Vec<_>>(), vec!["2025-12-20", "2026-02-14"]);
@@ -159,9 +192,25 @@ mod tests {
 
     #[test]
     fn records_are_per_sport() {
-        let walks = personal_records(&db(), "Walking").unwrap();
+        let walks = personal_records(&db(), "Walking").unwrap().distances;
         assert_eq!(find(&walks, "1k").top.iter().map(|e| e.activity_id).collect::<Vec<_>>(), vec![4]);
         assert!(find(&walks, "5k").top.is_empty());
+    }
+
+    #[test]
+    fn implausibly_fast_activities_are_left_out_and_listed() {
+        // A "run" averaging 8 m/s (a ride tagged as running): id 5.
+        let db = db();
+        let id = db.insert_activity(crate::ask_tools::tests::activity("2026-03-01", "running", 8.0, 900)).unwrap();
+        let recs = personal_records(&db, "running").unwrap();
+        assert!(find(&recs.distances, "5k").top.iter().all(|e| e.activity_id != id), "excluded from records");
+        assert_eq!(recs.excluded.iter().map(|x| x.activity_id).collect::<Vec<_>>(), vec![id]);
+        assert!((recs.excluded[0].avg_speed_m_s - 8.0).abs() < 0.01);
+        assert!(activity_efforts(&db, id).unwrap().is_empty(), "no ranks for an excluded activity");
+        let still_first = activity_efforts(&db, 2).unwrap();
+        assert!(still_first.iter().all(|e| e.rank == 1), "excluded activity does not push others down");
+        let tool = crate::ask_tools::run_tool(&db, "best_effort", &serde_json::json!({"distance": "1k"})).unwrap();
+        assert!(tool.rows.iter().all(|r| r["activity_id"] != serde_json::json!(id)), "Ask uses the same rule");
     }
 
     #[test]

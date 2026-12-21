@@ -2,31 +2,32 @@ import { Fragment, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatDay, formatDuration, formatPace } from "../lib/ask";
 import { useTranslation } from "../lib/i18n";
-import { effortLabel, progressionPoints, rankBadge, zoomForRunEffort, type DistanceRecord, type EffortRow, type RankedEffort } from "../lib/records";
+import { effortLabel, progressionPoints, rankBadge, zoomForRunEffort, type EffortRow, type PersonalRecords, type RankedEffort } from "../lib/records";
 import type { DistanceUnit } from "../lib/units";
 import type { Activity, RecordPoint } from "../types";
 
 type OpenEffort = (activity: Activity, effort: { startS: number; endS: number }) => void;
 
 /** Overview panel: best time per distance, top 3 and how the record improved. */
-export function PersonalRecordsPanel({ activities, distanceUnit, onOpen }: {
+export function PersonalRecordsPanel({ activities, distanceUnit, onOpen, onOpenActivity }: {
   activities: Activity[];
   distanceUnit: DistanceUnit;
   onOpen: OpenEffort;
+  onOpenActivity: (activity: Activity) => void;
 }) {
   const { t } = useTranslation();
-  const [records, setRecords] = useState<DistanceRecord[] | null>(null);
+  const [records, setRecords] = useState<PersonalRecords | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const byId = new Map(activities.map((a) => [a.id, a]));
 
   // Reload when the activity count changes (imports, deletes).
   useEffect(() => {
     let live = true;
-    api.personalRecords("running").then((r) => live && setRecords(r)).catch(() => live && setRecords([]));
+    api.personalRecords("running").then((r) => live && setRecords(r)).catch(() => live && setRecords({ distances: [], excluded: [] }));
     return () => { live = false; };
   }, [activities.length]);
 
-  const rows = (records ?? []).filter((r) => r.top.length > 0);
+  const rows = (records?.distances ?? []).filter((r) => r.top.length > 0);
   if (records && rows.length === 0) return null;
 
   const open = (e: EffortRow) => {
@@ -93,6 +94,15 @@ export function PersonalRecordsPanel({ activities, distanceUnit, onOpen }: {
               })}
             </tbody>
           </table>
+          {records.excluded.map((x) => {
+            const a = byId.get(x.activity_id);
+            return (
+              <p key={x.activity_id} className="small records-excluded">
+                {t("records.excluded", { date: formatDay(x.date), speed: (x.avg_speed_m_s * 3.6).toFixed(1) })}{" "}
+                {a && <button type="button" className="link-btn" onClick={() => onOpenActivity(a)}>{t("records.checkIt")}</button>}
+              </p>
+            );
+          })}
         </div>
       )}
     </div>

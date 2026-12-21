@@ -18,6 +18,10 @@ export type DistanceRecord = {
   attempts: number;
 };
 
+export type ExcludedActivity = { activity_id: number; date: string; avg_speed_m_s: number };
+
+export type PersonalRecords = { distances: DistanceRecord[]; excluded: ExcludedActivity[] };
+
 export type RankedEffort = {
   key: string;
   distance_m: number;

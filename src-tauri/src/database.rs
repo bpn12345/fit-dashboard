@@ -422,7 +422,7 @@ impl Database {
                 r.get(0)
             })?;
 
-            stats = best_efforts::compute(&samples_from_records(&p.records));
+            stats = best_efforts::compute_for_sport(&samples_from_records(&p.records), &p.sport);
             let duration_s = round_6_to_f32(p.duration_s);
             let distance_m = round_6_to_f32(p.distance_m);
 
@@ -509,18 +509,18 @@ impl Database {
     /// Computes statistics for every activity that has none yet. With `all`, recomputes everything.
     /// Returns how many activities were processed.
     pub fn backfill_activity_stats(&self, all: bool) -> Result<usize> {
-        let ids: Vec<i64> = {
+        let ids: Vec<(i64, String)> = {
             let conn = self.conn.lock().expect("db mutex poisoned");
             let sql = if all {
-                "SELECT id FROM activities ORDER BY id"
+                "SELECT id, COALESCE(sport, '') FROM activities ORDER BY id"
             } else {
-                "SELECT a.id FROM activities a LEFT JOIN activity_stats s ON s.activity_id = a.id WHERE s.activity_id IS NULL ORDER BY a.id"
+                "SELECT a.id, COALESCE(a.sport, '') FROM activities a LEFT JOIN activity_stats s ON s.activity_id = a.id WHERE s.activity_id IS NULL ORDER BY a.id"
             };
             let mut stmt = conn.prepare(sql)?;
-            let rows = stmt.query_map([], |r| r.get(0))?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
             rows.collect::<duckdb::Result<_>>()?
         };
-        for id in &ids {
+        for (id, sport) in &ids {
             let samples: Vec<Sample> = {
                 let conn = self.conn.lock().expect("db mutex poisoned");
                 let mut stmt = conn.prepare(
@@ -531,7 +531,7 @@ impl Database {
                 })?;
                 rows.collect::<duckdb::Result<_>>()?
             };
-            self.save_activity_stats(*id, &best_efforts::compute(&samples))?;
+            self.save_activity_stats(*id, &best_efforts::compute_for_sport(&samples, sport))?;
         }
         if !ids.is_empty() {
             self.checkpoint_if_wal_exceeds_limit()?;

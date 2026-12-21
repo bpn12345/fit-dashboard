@@ -3522,3 +3522,4 @@ button:focus-visible {
 .run-effort-badge { position: absolute; top: 0.35rem; right: 0.45rem; font-size: 0.7rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 6px; background: var(--border); }
 .run-effort-badge.rank-1 { background: var(--accent); color: #fff; }
 @media (max-width: 600px) { .records-detail-grid { grid-template-columns: 1fr; } .records-table th:nth-child(3), .records-table td:nth-child(3) { display: none; } }
+.records-excluded { margin: 0.6rem 0 0; color: var(--text-secondary); }
