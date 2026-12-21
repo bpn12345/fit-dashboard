@@ -70,6 +70,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/ai/key", put(set_ai_key))
         .route("/api/stats/recompute", post(recompute_stats))
         .route("/api/personal-records", get(personal_records))
+        .route("/api/personal-records/{key}", get(distance_ranking))
         .route("/api/activities/{id}/efforts", get(activity_efforts))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(
@@ -1250,5 +1251,19 @@ async fn activity_efforts(
     records::activity_efforts(&state.db, id).map(Json).map_err(|e| {
         tracing::warn!(error = %e, activity_id = id, "activity efforts failed");
         StatusCode::INTERNAL_SERVER_ERROR
+    })
+}
+
+async fn distance_ranking(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(key): Path<String>,
+    Query(q): Query<RecordsSportQuery>,
+) -> Result<Json<Vec<records::RankingRow>>, StatusCode> {
+    ensure_session(&state, &headers)?;
+    let sport = q.sport.unwrap_or_else(|| "running".to_string());
+    records::distance_ranking(&state.db, &key, &sport).map(Json).map_err(|e| {
+        tracing::warn!(error = %e, key = %key, "distance ranking failed");
+        StatusCode::BAD_REQUEST
     })
 }

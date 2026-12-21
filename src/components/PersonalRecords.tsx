@@ -2,7 +2,8 @@ import { Fragment, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { formatDay, formatDuration, formatPace } from "../lib/ask";
 import { useTranslation } from "../lib/i18n";
-import { effortLabel, progressionPoints, rankBadge, zoomForRunEffort, type EffortRow, type PersonalRecords, type RankedEffort } from "../lib/records";
+import { effortLabel, nextSort, progressionPoints, rankBadge, sortRanking, zoomForRunEffort, type EffortRow, type PersonalRecords, type RankedEffort, type RankingRow, type SortKey, type SortState } from "../lib/records";
+import { formatDistance } from "../lib/ask";
 import type { DistanceUnit } from "../lib/units";
 import type { Activity, RecordPoint } from "../types";
 
@@ -94,6 +95,13 @@ export function PersonalRecordsPanel({ activities, distanceUnit, onOpen, onOpenA
               })}
             </tbody>
           </table>
+          <DistanceRanking
+            keys={rows.map((r) => r.key)}
+            distanceUnit={distanceUnit}
+            nameOf={(id) => byId.get(id)?.activity_name ?? `#${id}`}
+            onOpen={(row) => { const a = byId.get(row.activity_id); if (a) onOpen(a, { startS: row.start_offset_s, endS: row.end_offset_s }); }}
+            refreshKey={activities.length}
+          />
           {records.excluded.map((x) => {
             const a = byId.get(x.activity_id);
             return (
@@ -106,6 +114,90 @@ export function PersonalRecordsPanel({ activities, distanceUnit, onOpen, onOpenA
         </div>
       )}
     </div>
+  );
+}
+
+const PAGE = 20;
+
+/** Every run ranked by its best time at one distance; sortable by time, date or run length. */
+function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey }: {
+  keys: string[];
+  distanceUnit: DistanceUnit;
+  nameOf: (activityId: number) => string;
+  onOpen: (row: RankingRow) => void;
+  refreshKey: number;
+}) {
+  const { t } = useTranslation();
+  const [key, setKey] = useState(keys.includes("5k") ? "5k" : keys[0]);
+  const [rows, setRows] = useState<RankingRow[] | null>(null);
+  const [sort, setSort] = useState<SortState>({ key: "time", dir: "asc" });
+  const [showAll, setShowAll] = useState(false);
+
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    setRows(null); setShowAll(false);
+    api.distanceRanking(key).then((r) => live && setRows(r)).catch(() => live && setRows([]));
+    return () => { live = false; };
+  }, [key, refreshKey]);
+
+  if (!key) return null;
+  const sorted = rows ? sortRanking(rows, sort.key, sort.dir) : [];
+  const visible = showAll ? sorted : sorted.slice(0, PAGE);
+  const header = (k: SortKey, label: string) => (
+    <th aria-sort={sort.key === k ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className="records-sort" onClick={() => setSort((s) => nextSort(s, k))}>
+        {label} <span aria-hidden="true">{sort.key === k ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span>
+      </button>
+    </th>
+  );
+
+  return (
+    <section className="records-ranking" aria-labelledby="records-ranking-title">
+      <h4 id="records-ranking-title">{t("records.rankingTitle")}</h4>
+      <div className="records-distance-tabs" role="group" aria-label={t("records.rankingChoose")}>
+        {keys.map((k) => (
+          <button key={k} type="button" className={`ask-chip${k === key ? " active" : ""}`} aria-pressed={k === key} onClick={() => setKey(k)}>
+            {effortLabel(k)}
+          </button>
+        ))}
+      </div>
+      {!rows ? <p className="small">{t("records.loading")}</p> : (
+        <div className="records-table-wrap">
+          <table className="records-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                {header("time", t("records.time"))}
+                <th>{t("records.pace")}</th>
+                {header("date", t("records.date"))}
+                <th>{t("records.run")}</th>
+                {header("length", t("records.runLength"))}
+                <th><span className="visually-hidden">{t("records.actions")}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((r) => (
+                <tr key={r.activity_id}>
+                  <td className="num">{r.rank}{rankBadge(r.rank) && <span className={`run-effort-badge inline rank-${r.rank}`}>{rankBadge(r.rank)}</span>}</td>
+                  <td className="num">{formatDuration(r.duration_s)}</td>
+                  <td className="num">{formatPace(r.pace_s_per_km, distanceUnit)}</td>
+                  <td>{formatDay(r.date)}</td>
+                  <td className="records-run-name">{nameOf(r.activity_id)}</td>
+                  <td className="num">{formatDistance(r.activity_distance_m / 1000, distanceUnit)}</td>
+                  <td><button type="button" className="btn-secondary records-open" onClick={() => onOpen(r)}>{t("ask.open")}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {sorted.length > PAGE && (
+            <button type="button" className="link-btn" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? t("records.showFewer") : t("records.showAll", { count: sorted.length })}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
