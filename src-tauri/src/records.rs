@@ -1,7 +1,8 @@
 //! Personal records: best times per distance across all activities, how each record improved
 //! over time, and one activity's best efforts with their all-time rank.
 
-use anyhow::Result;
+use anyhow::{ensure, Context, Result};
+use chrono::NaiveDate;
 use duckdb::params;
 use serde::Serialize;
 
@@ -115,6 +116,88 @@ pub fn personal_records(db: &Database, sport: &str) -> Result<PersonalRecords> {
     })
 }
 
+/// An inclusive range of calendar days (UTC start date, as shown in the records); either end may be open.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct DateRange {
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+}
+
+impl DateRange {
+    /// Parses `YYYY-MM-DD` bounds; empty or missing means open. `from` must not be after `to`.
+    pub fn parse(from: Option<&str>, to: Option<&str>) -> Result<Self> {
+        let day = |value: Option<&str>| -> Result<Option<NaiveDate>> {
+            match value.map(str::trim).filter(|v| !v.is_empty()) {
+                None => Ok(None),
+                Some(v) => NaiveDate::parse_from_str(v, "%Y-%m-%d")
+                    .map(Some)
+                    .with_context(|| format!("Invalid date {v:?}, expected YYYY-MM-DD")),
+            }
+        };
+        let range = DateRange { from: day(from)?, to: day(to)? };
+        if let (Some(from), Some(to)) = (range.from, range.to) {
+            ensure!(from <= to, "The range starts after it ends");
+        }
+        Ok(range)
+    }
+
+    /// SQL condition on activities aliased `a`. Dates come from `NaiveDate`, so the literal is safe.
+    fn sql(&self) -> String {
+        let mut out = String::new();
+        if let Some(from) = self.from {
+            out.push_str(&format!(" AND CAST(a.start_ts_utc AS DATE) >= DATE '{}'", from.format("%Y-%m-%d")));
+        }
+        if let Some(to) = self.to {
+            out.push_str(&format!(" AND CAST(a.start_ts_utc AS DATE) <= DATE '{}'", to.format("%Y-%m-%d")));
+        }
+        out
+    }
+}
+
+/// The four distances the Milestones panel always shows.
+pub const MILESTONES: [&str; 4] = ["5k", "1mi", "10k", "10mi"];
+
+/// One milestone: the best effort within a date range, next to the all-time record.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Milestone {
+    pub key: &'static str,
+    pub distance_m: f64,
+    /// Fastest effort in the range, if any run in it covers the distance.
+    pub best: Option<EffortRow>,
+    /// Runs in the range that cover the distance.
+    pub attempts: i64,
+    pub all_time_best: Option<EffortRow>,
+}
+
+/// Best 5k, mile, 10k and 10 miles for one sport within `range`, each with its all-time best.
+/// All four are always returned, with `best: None` when no run in the range covers the distance.
+pub fn milestones(db: &Database, sport: &str, range: DateRange) -> Result<Vec<Milestone>> {
+    db.with_conn(|conn| {
+        let best_in = |key: &str, range: DateRange| -> duckdb::Result<(Option<EffortRow>, i64)> {
+            let from = format!(
+                "FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id \
+                 WHERE e.effort_key = ?1 AND lower(a.sport) = lower(?2) AND {PLAUSIBLE_SQL}{}",
+                range.sql()
+            );
+            let mut stmt = conn.prepare(&format!("SELECT {EFFORT_COLS} {from} ORDER BY e.duration_s, a.start_ts_utc LIMIT 1"))?;
+            let best = stmt.query_map(params![key, sport], row)?.next().transpose()?;
+            let count = conn.query_row(&format!("SELECT COUNT(*) {from}"), params![key, sport], |r| r.get(0))?;
+            Ok((best, count))
+        };
+        let mut out = Vec::new();
+        for key in MILESTONES {
+            let (key, distance_m) = *EFFORT_DISTANCES
+                .iter()
+                .find(|(k, _)| *k == key)
+                .expect("milestone keys are tracked distances");
+            let (best, attempts) = best_in(key, range)?;
+            let (all_time_best, _) = best_in(key, DateRange::default())?;
+            out.push(Milestone { key, distance_m, best, attempts, all_time_best });
+        }
+        Ok(out)
+    })
+}
+
 /// One row of a distance ranking: an activity's best effort at that distance.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct RankingRow {
@@ -129,9 +212,9 @@ pub struct RankingRow {
     pub activity_distance_m: f64,
 }
 
-/// Every activity's best effort at one distance, fastest first, with its rank. Unknown distance
-/// keys are an error; implausible activities are left out as in the records.
-pub fn distance_ranking(db: &Database, key: &str, sport: &str) -> Result<Vec<RankingRow>> {
+/// Every activity's best effort at one distance within `range`, fastest first, with its rank.
+/// Unknown distance keys are an error; implausible activities are left out as in the records.
+pub fn distance_ranking(db: &Database, key: &str, sport: &str, range: DateRange) -> Result<Vec<RankingRow>> {
     let Some((key, distance_m)) = EFFORT_DISTANCES.iter().find(|(k, _)| *k == key) else {
         anyhow::bail!("Unknown distance {key:?}");
     };
@@ -140,8 +223,9 @@ pub fn distance_ranking(db: &Database, key: &str, sport: &str) -> Result<Vec<Ran
             "SELECT e.activity_id, CAST(CAST(a.start_ts_utc AS DATE) AS VARCHAR), e.duration_s, e.start_offset_s, \
                     e.end_offset_s, CAST(a.distance_m AS DOUBLE) \
              FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id \
-             WHERE e.effort_key = ?1 AND lower(a.sport) = lower(?2) AND {PLAUSIBLE_SQL} \
-             ORDER BY e.duration_s, a.start_ts_utc"
+             WHERE e.effort_key = ?1 AND lower(a.sport) = lower(?2) AND {PLAUSIBLE_SQL}{} \
+             ORDER BY e.duration_s, a.start_ts_utc",
+            range.sql()
         ))?;
         let rows = stmt.query_map(params![key, sport], |r| {
             let duration_s: f64 = r.get(2)?;
@@ -265,15 +349,15 @@ mod tests {
     #[test]
     fn distance_ranking_lists_every_run_fastest_first() {
         let db = db();
-        let five = distance_ranking(&db, "5k", "running").unwrap();
+        let five = distance_ranking(&db, "5k", "running", DateRange::default()).unwrap();
         assert_eq!(five.iter().map(|r| (r.rank, r.activity_id)).collect::<Vec<_>>(), vec![(1, 2), (2, 3), (3, 1)]);
         assert!((five[0].activity_distance_m - 12_000.0).abs() < 1.0);
-        let mile = distance_ranking(&db, "1mi", "running").unwrap();
+        let mile = distance_ranking(&db, "1mi", "running", DateRange::default()).unwrap();
         assert_eq!(mile.len(), 3, "all three runs cover a mile");
         assert!(mile.windows(2).all(|w| w[0].duration_s <= w[1].duration_s));
-        assert!(distance_ranking(&db, "3k", "running").is_err());
+        assert!(distance_ranking(&db, "3k", "running", DateRange::default()).is_err());
         let fast = db.insert_activity(crate::ask_tools::tests::activity("2026-03-01", "running", 8.0, 900)).unwrap();
-        assert!(distance_ranking(&db, "5k", "running").unwrap().iter().all(|r| r.activity_id != fast), "implausible runs are left out");
+        assert!(distance_ranking(&db, "5k", "running", DateRange::default()).unwrap().iter().all(|r| r.activity_id != fast), "implausible runs are left out");
     }
 
     #[test]
@@ -288,5 +372,70 @@ mod tests {
         let walk = activity_efforts(&db, 4).unwrap();
         assert!(walk.iter().all(|e| e.attempts == 1), "the walk is compared with walks only");
         assert!(activity_efforts(&db, 999).unwrap().is_empty());
+    }
+
+    fn d(s: &str) -> Option<chrono::NaiveDate> {
+        Some(s.parse().unwrap())
+    }
+
+    fn milestone<'a>(all: &'a [Milestone], key: &str) -> &'a Milestone {
+        all.iter().find(|m| m.key == key).unwrap()
+    }
+
+    #[test]
+    fn milestones_always_list_5k_mile_10k_and_10_miles() {
+        let empty = DateRange { from: d("2020-01-01"), to: d("2020-12-31") };
+        let all = milestones(&db(), "running", empty).unwrap();
+        assert_eq!(all.iter().map(|m| m.key).collect::<Vec<_>>(), vec!["5k", "1mi", "10k", "10mi"]);
+        let five = milestone(&all, "5k");
+        assert_eq!((five.best.as_ref(), five.attempts), (None, 0), "no run in 2020");
+        assert_eq!(five.all_time_best.as_ref().map(|e| e.activity_id), Some(2), "PR is still shown");
+        let ten_mi = milestone(&all, "10mi");
+        assert!(ten_mi.best.is_none() && ten_mi.all_time_best.is_none(), "no run is 10 miles long");
+        assert!((ten_mi.distance_m - 16_093.44).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_range_gives_the_best_inside_it_next_to_the_all_time_pr() {
+        let winter = DateRange { from: d("2025-12-01"), to: d("2026-01-31") };
+        let all = milestones(&db(), "running", winter).unwrap();
+        let five = milestone(&all, "5k");
+        assert_eq!(five.best.as_ref().map(|e| e.activity_id), Some(3), "Dec run beats the Jan run");
+        assert_eq!(five.attempts, 2);
+        assert_eq!(five.all_time_best.as_ref().map(|e| e.activity_id), Some(2), "Feb run is the PR");
+        assert_eq!(milestone(&all, "10k").best.as_ref().map(|e| e.activity_id), Some(3), "6 km Jan run has no 10k");
+    }
+
+    #[test]
+    fn the_range_end_date_is_inclusive() {
+        let one_day = DateRange { from: d("2026-02-14"), to: d("2026-02-14") };
+        let five = milestone(&milestones(&db(), "running", one_day).unwrap(), "5k").clone();
+        assert_eq!((five.best.map(|e| e.activity_id), five.attempts), (Some(2), 1));
+        let open_end = DateRange { from: d("2026-01-01"), to: None };
+        assert_eq!(milestone(&milestones(&db(), "running", open_end).unwrap(), "5k").attempts, 2);
+    }
+
+    #[test]
+    fn milestones_leave_out_implausible_runs() {
+        let db = db();
+        db.insert_activity(crate::ask_tools::tests::activity("2026-03-01", "running", 8.0, 900)).unwrap();
+        let march = DateRange { from: d("2026-03-01"), to: None };
+        assert!(milestone(&milestones(&db, "running", march).unwrap(), "5k").best.is_none());
+    }
+
+    #[test]
+    fn distance_ranking_can_be_limited_to_a_range() {
+        let since_jan = DateRange { from: d("2026-01-01"), to: None };
+        let five = distance_ranking(&db(), "5k", "running", since_jan).unwrap();
+        assert_eq!(five.iter().map(|r| (r.rank, r.activity_id)).collect::<Vec<_>>(), vec![(1, 2), (2, 1)]);
+    }
+
+    #[test]
+    fn date_ranges_are_parsed_strictly() {
+        assert_eq!(DateRange::parse(None, None).unwrap(), DateRange::default());
+        assert_eq!(DateRange::parse(Some("2026-01-01"), Some("")).unwrap(), DateRange { from: d("2026-01-01"), to: None });
+        assert!(DateRange::parse(Some("2026-13-01"), None).is_err());
+        assert!(DateRange::parse(Some("1 Jan"), None).is_err());
+        assert!(DateRange::parse(Some("2026-02-01"), Some("2026-01-01")).is_err(), "from after to");
     }
 }

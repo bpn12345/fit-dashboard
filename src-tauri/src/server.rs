@@ -71,6 +71,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/stats/recompute", post(recompute_stats))
         .route("/api/personal-records", get(personal_records))
         .route("/api/personal-records/{key}", get(distance_ranking))
+        .route("/api/milestones", get(milestones))
         .route("/api/activities/{id}/efforts", get(activity_efforts))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(
@@ -1227,6 +1228,35 @@ async fn recompute_stats(State(state): State<Arc<AppState>>, headers: HeaderMap)
 #[derive(Deserialize)]
 struct RecordsSportQuery {
     sport: Option<String>,
+    /// Optional inclusive date range, `YYYY-MM-DD`.
+    from: Option<String>,
+    to: Option<String>,
+}
+
+impl RecordsSportQuery {
+    fn sport(&self) -> String {
+        self.sport.clone().unwrap_or_else(|| "running".to_string())
+    }
+
+    fn range(&self) -> Result<records::DateRange, StatusCode> {
+        records::DateRange::parse(self.from.as_deref(), self.to.as_deref()).map_err(|e| {
+            tracing::warn!(error = %e, "invalid records date range");
+            StatusCode::BAD_REQUEST
+        })
+    }
+}
+
+async fn milestones(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<RecordsSportQuery>,
+) -> Result<Json<Vec<records::Milestone>>, StatusCode> {
+    ensure_session(&state, &headers)?;
+    let range = q.range()?;
+    records::milestones(&state.db, &q.sport(), range).map(Json).map_err(|e| {
+        tracing::warn!(error = %e, "milestones failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })
 }
 
 async fn personal_records(
@@ -1261,8 +1291,8 @@ async fn distance_ranking(
     Query(q): Query<RecordsSportQuery>,
 ) -> Result<Json<Vec<records::RankingRow>>, StatusCode> {
     ensure_session(&state, &headers)?;
-    let sport = q.sport.unwrap_or_else(|| "running".to_string());
-    records::distance_ranking(&state.db, &key, &sport).map(Json).map_err(|e| {
+    let range = q.range()?;
+    records::distance_ranking(&state.db, &key, &q.sport(), range).map(Json).map_err(|e| {
         tracing::warn!(error = %e, key = %key, "distance ranking failed");
         StatusCode::BAD_REQUEST
     })
