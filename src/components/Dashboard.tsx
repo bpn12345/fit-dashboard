@@ -814,15 +814,16 @@ export function Dashboard({ onLogout }: Props) {
     fileInputRef.current?.click();
   }
 
-  async function syncFromStorage() {
-    if (isSyncing) return;
+  /** Imports the files in the sync folder that are not in the database yet. Returns null if it failed. */
+  async function syncFromStorage(): Promise<{ imported: number } | null> {
+    if (isSyncing) return null;
     setIsSyncing(true);
     try {
       const paths = await api.listSyncFiles();
       const total = paths.length;
       if (total === 0) {
-        setImportMessage("Sync complete: no supported files found.");
-        return;
+        setImportMessage("Sync complete: nothing new to import.");
+        return { imported: 0 };
       }
 
       let imported = 0;
@@ -897,13 +898,15 @@ export function Dashboard({ onLogout }: Props) {
         await refresh();
       } catch (err) {
         setImportMessage(`Sync finished, but refresh failed: ${err instanceof Error ? err.message : "unknown"}`);
-        return;
+        return { imported };
       }
       setImportMessage(
-        `Sync complete: scanned ${total}, imported ${imported}, duplicates ${duplicates}, blacklisted ${blacklisted}, skipped ${skipped}, failed ${failed}.`
+        `Sync complete: new files ${total}, imported ${imported}, duplicates ${duplicates}, blacklisted ${blacklisted}, skipped ${skipped}, failed ${failed}.`
       );
+      return { imported };
     } catch (err) {
       setImportMessage(`Sync failed: ${err instanceof Error ? err.message : "unknown"}`);
+      return null;
     } finally {
       setImportProgress(null);
       setIsSyncing(false);
@@ -1175,7 +1178,7 @@ export function Dashboard({ onLogout }: Props) {
         </div>
       </header>
 
-      <SettingsPanel appVersion={appVersion} versionBadgeStatus={versionBadgeStatus} />
+      <SettingsPanel appVersion={appVersion} versionBadgeStatus={versionBadgeStatus} onImportNewFiles={syncFromStorage} />
 
       <AskPanel
         open={askOpen}

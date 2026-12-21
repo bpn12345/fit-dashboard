@@ -21,6 +21,8 @@ type VersionBadgeStatus = {
 type Props = {
   appVersion: string;
   versionBadgeStatus: VersionBadgeStatus;
+  /** Imports downloaded files that are not in the database yet; null if it failed. */
+  onImportNewFiles: () => Promise<{ imported: number } | null>;
 };
 
 const iconProps = {
@@ -199,7 +201,7 @@ function HeartRateZoneDialog({
 
 /* ── Settings Panel ────────────────────────────────────────────────── */
 
-export function SettingsPanel({ appVersion, versionBadgeStatus }: Props) {
+export function SettingsPanel({ appVersion, versionBadgeStatus, onImportNewFiles }: Props) {
   const {
     showSettings,
     theme,
@@ -229,7 +231,7 @@ export function SettingsPanel({ appVersion, versionBadgeStatus }: Props) {
   const [blacklistMsg, setBlacklistMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [blacklistCount, setBlacklistCount] = useState<number | null>(null);
   const [showHrZoneDialog, setShowHrZoneDialog] = useState(false);
-  const garmin = useGarminSettings(showSettings);
+  const garmin = useGarminSettings(showSettings, onImportNewFiles);
 
   useEffect(() => {
     let cancelled = false;
