@@ -5,6 +5,7 @@ import { useTranslation } from "../lib/i18n";
 import { effortLabel, nextSort, progressionPoints, rankBadge, sortRanking, zoomForRunEffort, type EffortRow, type PersonalRecords, type RankedEffort, type RankingRow, type SortKey, type SortState } from "../lib/records";
 import { formatDistance } from "../lib/ask";
 import type { DistanceUnit } from "../lib/units";
+import type { DateBounds } from "../lib/milestones";
 import type { Activity, RecordPoint } from "../types";
 
 type OpenEffort = (activity: Activity, effort: { startS: number; endS: number }) => void;
@@ -119,16 +120,28 @@ export function PersonalRecordsPanel({ activities, distanceUnit, onOpen, onOpenA
 
 const PAGE = 20;
 
-/** Every run ranked by its best time at one distance; sortable by time, date or run length. */
-function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey }: {
-  keys: string[];
+/**
+ * Every run ranked by its best time at one distance, optionally within a date range; sortable by
+ * time, date or run length. Pass `selected` and `onSelect` to control the distance from outside.
+ */
+export function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey, bounds, selected, onSelect, title, id = "records-ranking" }: {
+  keys: readonly string[];
   distanceUnit: DistanceUnit;
   nameOf: (activityId: number) => string;
   onOpen: (row: RankingRow) => void;
   refreshKey: number;
+  bounds?: DateBounds;
+  selected?: string;
+  onSelect?: (key: string) => void;
+  title?: string;
+  id?: string;
 }) {
   const { t } = useTranslation();
-  const [key, setKey] = useState(keys.includes("5k") ? "5k" : keys[0]);
+  const [ownKey, setOwnKey] = useState(keys.includes("5k") ? "5k" : keys[0]);
+  const key = selected ?? ownKey;
+  const setKey = onSelect ?? setOwnKey;
+  const from = bounds?.from;
+  const to = bounds?.to;
   const [rows, setRows] = useState<RankingRow[] | null>(null);
   const [sort, setSort] = useState<SortState>({ key: "time", dir: "asc" });
   const [showAll, setShowAll] = useState(false);
@@ -137,9 +150,9 @@ function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey }: {
     if (!key) return;
     let live = true;
     setRows(null); setShowAll(false);
-    api.distanceRanking(key).then((r) => live && setRows(r)).catch(() => live && setRows([]));
+    api.distanceRanking(key, "running", { from, to }).then((r) => live && setRows(r)).catch(() => live && setRows([]));
     return () => { live = false; };
-  }, [key, refreshKey]);
+  }, [key, refreshKey, from, to]);
 
   if (!key) return null;
   const sorted = rows ? sortRanking(rows, sort.key, sort.dir) : [];
@@ -153,8 +166,8 @@ function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey }: {
   );
 
   return (
-    <section className="records-ranking" aria-labelledby="records-ranking-title">
-      <h4 id="records-ranking-title">{t("records.rankingTitle")}</h4>
+    <section className="records-ranking" aria-labelledby={`${id}-title`}>
+      <h4 id={`${id}-title`}>{title ?? t("records.rankingTitle")}</h4>
       <div className="records-distance-tabs" role="group" aria-label={t("records.rankingChoose")}>
         {keys.map((k) => (
           <button key={k} type="button" className={`ask-chip${k === key ? " active" : ""}`} aria-pressed={k === key} onClick={() => setKey(k)}>
@@ -162,7 +175,7 @@ function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey }: {
           </button>
         ))}
       </div>
-      {!rows ? <p className="small">{t("records.loading")}</p> : (
+      {!rows ? <p className="small">{t("records.loading")}</p> : rows.length === 0 ? <p className="small">{t("milestones.noRunsRanked")}</p> : (
         <div className="records-table-wrap">
           <table className="records-table">
             <thead>
