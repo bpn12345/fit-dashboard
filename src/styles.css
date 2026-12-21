@@ -3495,6 +3495,8 @@ button:focus-visible {
 .ask-bar-value { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ── Personal records ──────────────────────────────────── */
+/* .main-content is a flex column and .panel hides overflow, so without this they shrink to a strip. */
+.records-panel, .milestones-panel, .run-efforts-panel { flex-shrink: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .records-table-wrap { overflow-x: auto; }
 .records-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
@@ -3532,3 +3534,26 @@ button:focus-visible {
 .records-run-name { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-effort-badge.inline { position: static; margin-left: 0.35rem; }
 @media (max-width: 600px) { .records-ranking .records-table th:nth-child(5), .records-ranking .records-table td:nth-child(5) { display: none; } }
+
+/* Best run milestones */
+.milestones-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.milestones-head h3 { margin: 0; }
+.milestones-range { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.milestones-year { width: auto; padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font: inherit; font-size: 0.8rem; }
+.milestones-year.active { border-color: var(--accent); color: var(--accent); }
+.milestones-custom { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.6rem; }
+.milestones-custom label { display: flex; flex-direction: column; gap: 0.2rem; }
+.milestones-custom input { padding: 0.3rem 0.45rem; border-radius: 6px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font: inherit; }
+.milestones-span { margin: 0.6rem 0 0.4rem; color: var(--text-secondary); }
+.milestone-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; }
+.milestone-card { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem 0.85rem; border-radius: 10px; border: 1px solid var(--border); background: var(--stat-bg); min-height: 8.5rem; }
+.milestone-card.selected { border-color: var(--border-accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+.milestone-name { align-self: flex-start; padding: 0; border: none; background: none; color: var(--text-secondary); font: inherit; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer; }
+.milestone-name[aria-pressed="true"] { color: var(--accent); }
+.milestone-time { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.milestone-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--text-secondary); }
+.milestone-meta .run-effort-badge.inline { margin-left: 0; }
+.milestone-empty { color: var(--text-muted); margin: auto 0; }
+.milestone-card .records-open { align-self: flex-start; margin-top: auto; }
+@media (max-width: 1100px) { .milestone-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .milestone-cards { grid-template-columns: 1fr; } }

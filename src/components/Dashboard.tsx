@@ -16,6 +16,7 @@ import { DonationBanner } from "./DonationBanner";
 import { SettingsPanel } from "./SettingsPanel";
 import { AskPanel } from "./AskPanel";
 import { PersonalRecordsPanel, RunBestEfforts } from "./PersonalRecords";
+import { MilestonesPanel } from "./Milestones";
 import { zoomForEffort } from "../lib/ask";
 import { api } from "../lib/api";
 import { isTauri } from "@tauri-apps/api/core";
@@ -1609,6 +1610,7 @@ export function Dashboard({ onLogout }: Props) {
               </div>
               <OverviewLocationMap records={overviewRecords} mapStyle={mapStyle} setMapStyle={setMapStyle} />
               <OverviewWeeklyTrend activities={filtered} distanceUnit={distanceUnit} theme={theme} />
+              <MilestonesPanel activities={activities} distanceUnit={distanceUnit} onOpen={openActivityAtEffort} />
               <PersonalRecordsPanel activities={activities} distanceUnit={distanceUnit} onOpen={openActivityAtEffort} onOpenActivity={(a) => openActivityAtEffort(a)} />
               <OverviewActivityTable activities={filtered} distanceUnit={distanceUnit} timeFormat={timeFormat} />
             </>
