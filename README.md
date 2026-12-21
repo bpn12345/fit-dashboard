@@ -269,7 +269,9 @@ When to use this option:
 3. **Analyze**: Click an activity to view telemetry charts, map path, and performance insights
 4. **Export**: Right-click an activity for single export, or use "Export filtered" for bulk export
 5. **Overview**: Switch to the Overview tab for aggregate statistics across all activities
-6. **Ask** (web version): Click the Ask button in the header to ask about your activities, e.g. "fastest 5k" or "km per month this year". Suggested questions work without any setup. To ask your own questions, add an Anthropic API key in **Settings → AI assistant** (or set `ANTHROPIC_API_KEY` before starting the backend). Only the question and numbers (dates, distances, times, IDs) are sent to Claude, never activity names or GPS.
+6. **Personal records** (web version): The Overview's records panel shows your best running times for 400 m, 1 km, 1 mile, 5 km, 10 km, 15 km, 10 miles, half and full marathon, how each record improved, and a ranking of every run at a chosen distance (sortable by time, date or run length). Each run's page lists its best efforts with PR / 2nd / 3rd badges; click one to zoom the charts to that stretch. Activities that are impossibly fast for their sport (for example a ride saved as a run) are left out and named in the panel.
+7. **Replay**: Play the route on the map at up to 256x, or choose "30 s" to replay any run in 30 seconds. Keys: Space play/pause, ← → step, [ ] slower/faster.
+8. **Ask** (web version): Click the Ask button in the header to ask about your activities, e.g. "fastest 5k" or "km per month this year". Suggested questions work without any setup. To ask your own questions, add an Anthropic API key in **Settings → AI assistant** (or set `ANTHROPIC_API_KEY` before starting the backend). Only the question and numbers (dates, distances, times, IDs) are sent to Claude, never activity names or GPS.
 
 ## Export Formats
 
@@ -376,6 +378,9 @@ All endpoints require the `X-Session` header after authentication (except `/api/
 | `GET` | `/api/ai/status` | Where the Anthropic key comes from, and the model |
 | `PUT` | `/api/ai/key` | Save (`{api_key}`) or remove (`{api_key: null}`) the Anthropic key |
 | `POST` | `/api/stats/recompute` | Recompute best efforts and activity stats |
+| `GET` | `/api/personal-records` | Best times per distance, top 3, progression and excluded activities (`?sport=`, default running) |
+| `GET` | `/api/personal-records/:key` | Every activity's best effort at one distance (`400m`, `1k`, `1mi`, `5k`, `10k`, `15k`, `10mi`, `half`, `marathon`), fastest first |
+| `GET` | `/api/activities/:id/efforts` | One activity's best efforts with their all-time rank |
 
 ## Configuration
 
