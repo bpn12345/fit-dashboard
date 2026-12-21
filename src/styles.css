@@ -2492,126 +2492,6 @@ button:focus-visible {
   background: var(--accent-glow);
 }
 
-/* ── Donation Banner ───────────────────────────────────────────────── */
-
-.donation-banner {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  justify-content: stretch;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.38rem 0.9rem;
-  margin-bottom: 0;
-  border-radius: 0;
-  border-top: 1px solid rgba(123, 149, 196, 0.26);
-  border-bottom: 1px solid rgba(123, 149, 196, 0.2);
-  background: linear-gradient(180deg, #eef4ff 0%, #e6eefc 100%);
-  color: #1f2b44;
-  font-size: 0.94rem;
-  width: 100%;
-  min-width: var(--content-panel-min-width);
-  animation: fadeSlideIn 240ms ease both;
-}
-
-.donation-banner-content {
-  display: block;
-  text-align: center;
-  line-height: 1.6;
-  min-width: 0;
-}
-
-.donation-banner-text {
-  color: #2a3957;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
-
-.donation-banner-text--compact {
-  display: none;
-}
-
-.donation-banner-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.16rem 0.72rem;
-  border-radius: 999px;
-  background: #4e46ff;
-  color: #ffffff;
-  font-size: 0.92rem;
-  font-weight: 700;
-  text-decoration: none;
-  line-height: 1.1;
-}
-
-.donation-banner-text-link {
-  color: #c76f00;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.donation-banner-text-link:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 2px;
-  filter: brightness(1.15);
-}
-
-.donation-banner-link:hover {
-  filter: brightness(1.08);
-}
-
-.donation-banner-dismiss {
-  position: static;
-  justify-self: end;
-  align-self: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border-radius: 6px;
-  border: 1px solid rgba(35, 59, 102, 0.18);
-  background: rgba(31, 43, 68, 0.08);
-  color: #273754;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.donation-banner-dismiss:hover {
-  background: rgba(31, 43, 68, 0.16);
-}
-
-:root[data-theme="dark"] .donation-banner {
-  border-top: 1px solid rgba(168, 190, 228, 0.24);
-  border-bottom: 1px solid rgba(168, 190, 228, 0.2);
-  background: linear-gradient(180deg, #263853 0%, #223147 100%);
-  color: #e8edf7;
-}
-
-:root[data-theme="dark"] .donation-banner-text {
-  color: #eef3fb;
-}
-
-:root[data-theme="dark"] .donation-banner-text-link {
-  color: #fbcc39;
-}
-
-:root[data-theme="dark"] .donation-banner-dismiss {
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(0, 0, 0, 0.14);
-  color: #f3f6fd;
-}
-
-:root[data-theme="dark"] .donation-banner-dismiss:hover {
-  background: rgba(0, 0, 0, 0.24);
-}
-
-.donation-banner.supporter {
-  border-color: color-mix(in srgb, var(--warning) 40%, var(--border));
-}
-
 /* ── Auth Screens ──────────────────────────────────────────────────── */
 
 .center-screen {
@@ -3303,21 +3183,6 @@ button:focus-visible {
   .header-search { display: none; }
   .header-center { flex: 1 0 100%; }
 
-  .donation-banner {
-    justify-content: center;
-    padding: 0.42rem 0.72rem;
-    min-height: 42px;
-  }
-  .donation-banner-content {
-    width: 100%;
-    text-align: center;
-  }
-  .donation-banner-text--full {
-    display: none;
-  }
-  .donation-banner-text--compact {
-    display: inline;
-  }
   .detail-grid { grid-template-columns: 1fr; }
   .insight-grid { grid-template-columns: 1fr; }
   .insight-pair-row { grid-template-columns: 1fr; }
@@ -3371,16 +3236,6 @@ button:focus-visible {
   .overview-weekly-trend-panel {
     height: 360px;
     min-height: 360px;
-  }
-  .donation-banner {
-    align-items: center;
-    justify-content: center;
-    padding: 0.42rem 0.62rem;
-  }
-  .donation-banner-content {
-    width: 100%;
-    text-align: center;
-    line-height: 1.35;
   }
   .settings-grid { grid-template-columns: 1fr; }
   .supporter-box { flex-direction: column; align-items: flex-start; }

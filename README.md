@@ -332,8 +332,7 @@ fit-dashboard/
 │   │   ├── ActivityInsights.tsx # Derived statistics & heatmaps
 │   │   ├── SettingsPanel.tsx    # Slide-over settings drawer
 │   │   ├── Onboarding.tsx      # First-use setup flow
-│   │   ├── UnlockScreen.tsx    # Password unlock screen
-│   │   └── DonationBanner.tsx  # Support banner
+│   │   └── UnlockScreen.tsx    # Password unlock screen
 │   ├── stores/
 │   │   ├── activityStore.ts    # Activity data & selection state
 │   │   └── settingsStore.ts    # Theme, units, map style settings
