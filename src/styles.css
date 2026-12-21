@@ -3523,3 +3523,12 @@ button:focus-visible {
 .run-effort-badge.rank-1 { background: var(--accent); color: #fff; }
 @media (max-width: 600px) { .records-detail-grid { grid-template-columns: 1fr; } .records-table th:nth-child(3), .records-table td:nth-child(3) { display: none; } }
 .records-excluded { margin: 0.6rem 0 0; color: var(--text-secondary); }
+.records-ranking { margin-top: 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.records-ranking h4 { margin: 0; font-size: 0.95rem; }
+.records-distance-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ask-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.records-sort { background: none; border: 0; padding: 0.2rem 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; white-space: nowrap; }
+.records-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.records-run-name { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-effort-badge.inline { position: static; margin-left: 0.35rem; }
+@media (max-width: 600px) { .records-ranking .records-table th:nth-child(5), .records-ranking .records-table td:nth-child(5) { display: none; } }

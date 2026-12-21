@@ -369,5 +369,11 @@
   "records.rankOf": "Rank {rank} of {count} runs",
   "records.runHint": "Click an effort to zoom the charts to that stretch.",
   "records.excluded": "Left out of records: the run on {date} averaged {speed} km/h, too fast for running (maybe a ride recorded as a run).",
-  "records.checkIt": "Open it to check its sport"
+  "records.checkIt": "Open it to check its sport",
+  "records.rankingTitle": "Rank runs by best time over a distance",
+  "records.rankingChoose": "Choose a distance",
+  "records.run": "Run",
+  "records.runLength": "Run length",
+  "records.showAll": "Show all {count} runs",
+  "records.showFewer": "Show fewer"
 }

@@ -2,7 +2,7 @@ import axios from "axios";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Activity, OverviewStats, RecordPoint } from "../types";
 import type { AiStatus, AskAnswer, ToolOutput, Turn } from "./ask";
-import type { PersonalRecords, RankedEffort } from "./records";
+import type { PersonalRecords, RankedEffort, RankingRow } from "./records";
 
 type StorageInfo = {
   data_dir: string;
@@ -347,6 +347,12 @@ export const api = {
   async personalRecords(sport = "running"): Promise<PersonalRecords> {
     if (isTauriRuntime()) return { distances: [], excluded: [] };
     const res = await webClient.get("/personal-records", { params: { sport } });
+    return res.data;
+  },
+
+  async distanceRanking(key: string, sport = "running"): Promise<RankingRow[]> {
+    if (isTauriRuntime()) return [];
+    const res = await webClient.get(`/personal-records/${encodeURIComponent(key)}`, { params: { sport } });
     return res.data;
   },
 

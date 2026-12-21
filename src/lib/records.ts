@@ -72,3 +72,30 @@ export function zoomForRunEffort(e: { start_offset_s: number; end_offset_s: numb
   const totalS = (records[records.length - 1].timestamp_ms - records[0].timestamp_ms) / 1000;
   return zoomForEffort(e.start_offset_s, e.end_offset_s, totalS);
 }
+
+export type RankingRow = {
+  rank: number;
+  activity_id: number;
+  date: string;
+  duration_s: number;
+  pace_s_per_km: number;
+  start_offset_s: number;
+  end_offset_s: number;
+  activity_distance_m: number;
+};
+
+export type SortKey = "time" | "date" | "length";
+export type SortState = { key: SortKey; dir: "asc" | "desc" };
+
+/** Sorted copy of a distance ranking. Ties fall back to the fastest time. */
+export function sortRanking(rows: RankingRow[], key: SortKey, dir: "asc" | "desc"): RankingRow[] {
+  const value = (r: RankingRow) => (key === "time" ? r.duration_s : key === "date" ? Date.parse(r.date) : r.activity_distance_m);
+  const sign = dir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => sign * (value(a) - value(b)) || a.duration_s - b.duration_s);
+}
+
+/** Clicking the current column flips direction; a new column starts fastest / newest / longest first. */
+export function nextSort(current: SortState, key: SortKey): SortState {
+  if (current.key === key) return { key, dir: current.dir === "asc" ? "desc" : "asc" };
+  return { key, dir: key === "time" ? "asc" : "desc" };
+}

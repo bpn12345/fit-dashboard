@@ -115,6 +115,55 @@ pub fn personal_records(db: &Database, sport: &str) -> Result<PersonalRecords> {
     })
 }
 
+/// One row of a distance ranking: an activity's best effort at that distance.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RankingRow {
+    pub rank: i64,
+    pub activity_id: i64,
+    pub date: String,
+    pub duration_s: f64,
+    pub pace_s_per_km: f64,
+    pub start_offset_s: f64,
+    pub end_offset_s: f64,
+    /// Length of the whole activity, for context.
+    pub activity_distance_m: f64,
+}
+
+/// Every activity's best effort at one distance, fastest first, with its rank. Unknown distance
+/// keys are an error; implausible activities are left out as in the records.
+pub fn distance_ranking(db: &Database, key: &str, sport: &str) -> Result<Vec<RankingRow>> {
+    let Some((key, distance_m)) = EFFORT_DISTANCES.iter().find(|(k, _)| *k == key) else {
+        anyhow::bail!("Unknown distance {key:?}");
+    };
+    db.with_conn(|conn| {
+        let mut stmt = conn.prepare(&format!(
+            "SELECT e.activity_id, CAST(CAST(a.start_ts_utc AS DATE) AS VARCHAR), e.duration_s, e.start_offset_s, \
+                    e.end_offset_s, CAST(a.distance_m AS DOUBLE) \
+             FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id \
+             WHERE e.effort_key = ?1 AND lower(a.sport) = lower(?2) AND {PLAUSIBLE_SQL} \
+             ORDER BY e.duration_s, a.start_ts_utc"
+        ))?;
+        let rows = stmt.query_map(params![key, sport], |r| {
+            let duration_s: f64 = r.get(2)?;
+            Ok(RankingRow {
+                rank: 0,
+                activity_id: r.get(0)?,
+                date: r.get(1)?,
+                duration_s,
+                pace_s_per_km: duration_s / (distance_m / 1000.0),
+                start_offset_s: r.get(3)?,
+                end_offset_s: r.get(4)?,
+                activity_distance_m: r.get::<_, Option<f64>>(5)?.unwrap_or(0.0),
+            })
+        })?;
+        let mut out = rows.collect::<duckdb::Result<Vec<_>>>()?;
+        for (i, row) in out.iter_mut().enumerate() {
+            row.rank = i as i64 + 1;
+        }
+        Ok(out)
+    })
+}
+
 /// One activity's best efforts, each ranked against every activity of the same sport.
 pub fn activity_efforts(db: &Database, activity_id: i64) -> Result<Vec<RankedEffort>> {
     db.with_conn(|conn| {
@@ -211,6 +260,20 @@ mod tests {
         assert!(still_first.iter().all(|e| e.rank == 1), "excluded activity does not push others down");
         let tool = crate::ask_tools::run_tool(&db, "best_effort", &serde_json::json!({"distance": "1k"})).unwrap();
         assert!(tool.rows.iter().all(|r| r["activity_id"] != serde_json::json!(id)), "Ask uses the same rule");
+    }
+
+    #[test]
+    fn distance_ranking_lists_every_run_fastest_first() {
+        let db = db();
+        let five = distance_ranking(&db, "5k", "running").unwrap();
+        assert_eq!(five.iter().map(|r| (r.rank, r.activity_id)).collect::<Vec<_>>(), vec![(1, 2), (2, 3), (3, 1)]);
+        assert!((five[0].activity_distance_m - 12_000.0).abs() < 1.0);
+        let mile = distance_ranking(&db, "1mi", "running").unwrap();
+        assert_eq!(mile.len(), 3, "all three runs cover a mile");
+        assert!(mile.windows(2).all(|w| w[0].duration_s <= w[1].duration_s));
+        assert!(distance_ranking(&db, "3k", "running").is_err());
+        let fast = db.insert_activity(crate::ask_tools::tests::activity("2026-03-01", "running", 8.0, 900)).unwrap();
+        assert!(distance_ranking(&db, "5k", "running").unwrap().iter().all(|r| r.activity_id != fast), "implausible runs are left out");
     }
 
     #[test]
