@@ -3,14 +3,22 @@
 
 use serde::Serialize;
 
-/// Distances tracked as best efforts: (key used by the API and UI, metres).
-pub const EFFORT_DISTANCES: [(&str, f64); 5] = [
+/// Distances tracked as best efforts, shortest first: (key used by the API and UI, metres).
+pub const EFFORT_DISTANCES: [(&str, f64); 9] = [
+    ("400m", 400.0),
     ("1k", 1_000.0),
+    ("1mi", 1_609.344),
     ("5k", 5_000.0),
     ("10k", 10_000.0),
+    ("15k", 15_000.0),
+    ("10mi", 16_093.44),
     ("half", 21_097.5),
     ("marathon", 42_195.0),
 ];
+
+/// Bump when the stored statistics change (new distances, new fields), so every activity is
+/// recomputed once at the next startup.
+pub const STATS_VERSION: &str = "2";
 
 /// Altitude must move this far from the last turning point before it counts, which filters out
 /// barometer and GPS noise on flat ground.
@@ -168,6 +176,17 @@ mod tests {
     }
 
     #[test]
+    fn mile_and_ten_mile_distances_use_exact_lengths() {
+        // 4 m/s for 5,000 s = 20 km: every distance up to 10 miles fits, the half does not.
+        let stats = compute(&run(&vec![4.0; 5000]));
+        let keys: Vec<&str> = stats.efforts.iter().map(|e| e.key).collect();
+        assert_eq!(keys, vec!["400m", "1k", "1mi", "5k", "10k", "15k", "10mi"]);
+        assert!((effort(&stats, "1mi").unwrap().duration_s - 402.336).abs() < 1e-6);
+        assert!((effort(&stats, "10mi").unwrap().duration_s - 4023.36).abs() < 1e-6);
+        assert!((effort(&stats, "400m").unwrap().duration_s - 100.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn start_is_interpolated_between_readings() {
         // At 3 m/s, 1 km takes 333.33 s, which falls between one-second readings.
         let one_k = compute(&run(&vec![3.0; 600])).efforts.into_iter().find(|e| e.key == "1k").unwrap();
@@ -206,7 +225,7 @@ mod tests {
 
     #[test]
     fn too_short_or_empty_activities_have_no_efforts() {
-        assert!(compute(&run(&vec![4.0; 100])).efforts.is_empty());
+        assert!(compute(&run(&vec![4.0; 90])).efforts.is_empty(), "360 m is shorter than every distance");
         assert_eq!(compute(&[]), ActivityStats::default());
     }
 

@@ -16,6 +16,7 @@ use crate::{
     ask_tools,
     auth::{create_session, hash_password, verify_password},
     garmin_key,
+    records,
     fit_parser::{is_non_activity_fit_error, parse_activity_bytes},
     garmin::{GarminStatus, GarminSync, SyncProgress as GarminSyncProgress},
     models::{Credentials, RenameActivityPayload, TokenResponse, UnlockPayload},
@@ -68,6 +69,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/ai/status", get(ai_status))
         .route("/api/ai/key", put(set_ai_key))
         .route("/api/stats/recompute", post(recompute_stats))
+        .route("/api/personal-records", get(personal_records))
+        .route("/api/activities/{id}/efforts", get(activity_efforts))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(
             TraceLayer::new_for_http()
@@ -1214,4 +1217,38 @@ async fn recompute_stats(State(state): State<Arc<AppState>>, headers: HeaderMap)
         .map_err(|_| json_error(500, "Recompute stopped unexpectedly."))?
         .map_err(|e| json_error(500, format!("{e:#}")))?;
     Ok(Json(serde_json::json!({ "processed": processed, "ms": started.elapsed().as_millis() as u64 })))
+}
+
+// ============================================================================
+// PERSONAL RECORDS
+// ============================================================================
+
+#[derive(Deserialize)]
+struct RecordsSportQuery {
+    sport: Option<String>,
+}
+
+async fn personal_records(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<RecordsSportQuery>,
+) -> Result<Json<Vec<records::DistanceRecord>>, StatusCode> {
+    ensure_session(&state, &headers)?;
+    let sport = q.sport.unwrap_or_else(|| "running".to_string());
+    records::personal_records(&state.db, &sport).map(Json).map_err(|e| {
+        tracing::warn!(error = %e, "personal records failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })
+}
+
+async fn activity_efforts(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Json<Vec<records::RankedEffort>>, StatusCode> {
+    ensure_session(&state, &headers)?;
+    records::activity_efforts(&state.db, id).map(Json).map_err(|e| {
+        tracing::warn!(error = %e, activity_id = id, "activity efforts failed");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })
 }

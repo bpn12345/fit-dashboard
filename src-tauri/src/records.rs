@@ -1,0 +1,180 @@
+//! Personal records: best times per distance across all activities, how each record improved
+//! over time, and one activity's best efforts with their all-time rank.
+
+use anyhow::Result;
+use duckdb::params;
+use serde::Serialize;
+
+use crate::{best_efforts::EFFORT_DISTANCES, database::Database};
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EffortRow {
+    pub activity_id: i64,
+    pub date: String,
+    pub duration_s: f64,
+    pub pace_s_per_km: f64,
+    pub start_offset_s: f64,
+    pub end_offset_s: f64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DistanceRecord {
+    pub key: &'static str,
+    pub distance_m: f64,
+    /// Fastest three, fastest first.
+    pub top: Vec<EffortRow>,
+    /// Each time the record was broken, oldest first; the last entry is the current record.
+    pub progression: Vec<EffortRow>,
+    /// Activities that cover this distance.
+    pub attempts: i64,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RankedEffort {
+    pub key: &'static str,
+    pub distance_m: f64,
+    pub duration_s: f64,
+    pub pace_s_per_km: f64,
+    pub start_offset_s: f64,
+    pub end_offset_s: f64,
+    /// 1 = fastest of all activities of this sport.
+    pub rank: i64,
+    pub attempts: i64,
+}
+
+fn row(r: &duckdb::Row<'_>) -> duckdb::Result<EffortRow> {
+    let duration_s: f64 = r.get(2)?;
+    let distance_m: f64 = r.get(5)?;
+    Ok(EffortRow {
+        activity_id: r.get(0)?,
+        date: r.get(1)?,
+        duration_s,
+        pace_s_per_km: duration_s / (distance_m / 1000.0),
+        start_offset_s: r.get(3)?,
+        end_offset_s: r.get(4)?,
+    })
+}
+
+const EFFORT_COLS: &str = "e.activity_id, CAST(CAST(a.start_ts_utc AS DATE) AS VARCHAR), e.duration_s, \
+    e.start_offset_s, e.end_offset_s, e.distance_m";
+
+/// Records for every tracked distance, for one sport (case-insensitive).
+pub fn personal_records(db: &Database, sport: &str) -> Result<Vec<DistanceRecord>> {
+    db.with_conn(|conn| {
+        let mut out = Vec::new();
+        for (key, distance_m) in EFFORT_DISTANCES {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT {EFFORT_COLS} FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id \
+                 WHERE e.effort_key = ?1 AND lower(a.sport) = lower(?2) ORDER BY a.start_ts_utc, e.activity_id"
+            ))?;
+            let chronological = stmt.query_map(params![key, sport], row)?.collect::<duckdb::Result<Vec<_>>>()?;
+
+            let mut progression: Vec<EffortRow> = Vec::new();
+            for e in &chronological {
+                if progression.last().map_or(true, |best| e.duration_s < best.duration_s) {
+                    progression.push(e.clone());
+                }
+            }
+            let mut top = chronological.clone();
+            top.sort_by(|a, b| a.duration_s.total_cmp(&b.duration_s).then(a.date.cmp(&b.date)));
+            top.truncate(3);
+            out.push(DistanceRecord { key, distance_m, top, progression, attempts: chronological.len() as i64 });
+        }
+        Ok(out)
+    })
+}
+
+/// One activity's best efforts, each ranked against every activity of the same sport.
+pub fn activity_efforts(db: &Database, activity_id: i64) -> Result<Vec<RankedEffort>> {
+    db.with_conn(|conn| {
+        let mut stmt = conn.prepare(
+            "WITH same_sport AS (
+                 SELECT e.* FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id
+                 WHERE lower(a.sport) = (SELECT lower(sport) FROM activities WHERE id = ?1))
+             SELECT e.effort_key, e.distance_m, e.duration_s, e.start_offset_s, e.end_offset_s,
+                    (SELECT COUNT(*) FROM same_sport s WHERE s.effort_key = e.effort_key AND s.duration_s < e.duration_s) + 1,
+                    (SELECT COUNT(*) FROM same_sport s WHERE s.effort_key = e.effort_key)
+             FROM activity_best_efforts e WHERE e.activity_id = ?1 ORDER BY e.distance_m",
+        )?;
+        let rows = stmt.query_map(params![activity_id], |r| {
+            let key: String = r.get(0)?;
+            let distance_m: f64 = r.get(1)?;
+            let duration_s: f64 = r.get(2)?;
+            Ok((key, distance_m, duration_s, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+        })?;
+        let mut out = Vec::new();
+        for item in rows {
+            let (key, distance_m, duration_s, start_offset_s, end_offset_s, rank, attempts) = item?;
+            // Map back to the static key so the API only ever returns known distances.
+            let Some((key, _)) = EFFORT_DISTANCES.iter().find(|(k, _)| *k == key) else { continue };
+            out.push(RankedEffort {
+                key,
+                distance_m,
+                duration_s,
+                pace_s_per_km: duration_s / (distance_m / 1000.0),
+                start_offset_s,
+                end_offset_s,
+                rank,
+                attempts,
+            });
+        }
+        Ok(out)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ask_tools::tests::db;
+
+    // Test data (see ask_tools::tests::db): runs on 2025-12-20 (id 3, 3.5 m/s, 14 km),
+    // 2026-01-10 (id 1, 3.0 m/s, 6 km), 2026-02-14 (id 2, 4.0 m/s, 12 km); a walk (id 4).
+
+    fn find<'a>(recs: &'a [DistanceRecord], key: &str) -> &'a DistanceRecord {
+        recs.iter().find(|r| r.key == key).unwrap()
+    }
+
+    #[test]
+    fn records_list_every_distance_with_the_fastest_three() {
+        let recs = personal_records(&db(), "running").unwrap();
+        assert_eq!(recs.len(), EFFORT_DISTANCES.len());
+        let five = find(&recs, "5k");
+        assert_eq!(five.attempts, 3);
+        assert_eq!(five.top.iter().map(|e| e.activity_id).collect::<Vec<_>>(), vec![2, 3, 1]);
+        assert!((five.top[0].duration_s - 1250.0).abs() < 0.01, "stored readings are f32, so allow 0.01 s");
+        assert!((five.top[0].pace_s_per_km - 250.0).abs() < 0.01);
+        let ten = find(&recs, "10k");
+        assert_eq!(ten.top.iter().map(|e| e.activity_id).collect::<Vec<_>>(), vec![2, 3], "6 km run cannot hold a 10k");
+        assert!(find(&recs, "half").top.is_empty());
+    }
+
+    #[test]
+    fn progression_lists_each_time_the_record_was_broken() {
+        let recs = personal_records(&db(), "running").unwrap();
+        let five = find(&recs, "5k");
+        // Dec 2025 set it, Jan 2026 was slower (not a record), Feb 2026 broke it.
+        assert_eq!(five.progression.iter().map(|e| e.date.as_str()).collect::<Vec<_>>(), vec!["2025-12-20", "2026-02-14"]);
+        assert_eq!(five.progression.last().unwrap(), &five.top[0], "last step is the current record");
+    }
+
+    #[test]
+    fn records_are_per_sport() {
+        let walks = personal_records(&db(), "Walking").unwrap();
+        assert_eq!(find(&walks, "1k").top.iter().map(|e| e.activity_id).collect::<Vec<_>>(), vec![4]);
+        assert!(find(&walks, "5k").top.is_empty());
+    }
+
+    #[test]
+    fn an_activitys_efforts_are_ranked_against_the_same_sport() {
+        let db = db();
+        let slowest = activity_efforts(&db, 1).unwrap();
+        let five = slowest.iter().find(|e| e.key == "5k").unwrap();
+        assert_eq!((five.rank, five.attempts), (3, 3));
+        let fastest = activity_efforts(&db, 2).unwrap();
+        assert!(fastest.iter().all(|e| e.rank == 1), "the 4 m/s run is fastest at every distance it covers");
+        assert_eq!(fastest.iter().map(|e| e.key).collect::<Vec<_>>(), vec!["400m", "1k", "1mi", "5k", "10k"]);
+        let walk = activity_efforts(&db, 4).unwrap();
+        assert!(walk.iter().all(|e| e.attempts == 1), "the walk is compared with walks only");
+        assert!(activity_efforts(&db, 999).unwrap().is_empty());
+    }
+}
