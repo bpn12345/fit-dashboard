@@ -367,5 +367,7 @@
   "records.progressionAria": "Record improved from {from} to {to} over {count} steps",
   "records.runTitle": "Best efforts in this run",
   "records.rankOf": "Rank {rank} of {count} runs",
-  "records.runHint": "Click an effort to zoom the charts to that stretch."
+  "records.runHint": "Click an effort to zoom the charts to that stretch.",
+  "records.excluded": "Left out of records: the run on {date} averaged {speed} km/h, too fast for running (maybe a ride recorded as a run).",
+  "records.checkIt": "Open it to check its sport"
 }

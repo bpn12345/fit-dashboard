@@ -18,7 +18,7 @@ pub const EFFORT_DISTANCES: [(&str, f64); 9] = [
 
 /// Bump when the stored statistics change (new distances, new fields), so every activity is
 /// recomputed once at the next startup.
-pub const STATS_VERSION: &str = "2";
+pub const STATS_VERSION: &str = "3";
 
 /// Altitude must move this far from the last turning point before it counts, which filters out
 /// barometer and GPS noise on flat ground.
@@ -52,12 +52,29 @@ pub struct ActivityStats {
     pub efforts: Vec<BestEffort>,
 }
 
-/// Computes every statistic for one activity. `samples` may be in any order.
+/// Fastest believable speed for a sport. GPS glitches can add tens of metres in one second;
+/// any step faster than this adds no distance to best efforts (activity totals are unchanged).
+fn max_speed_m_s(sport: &str) -> f64 {
+    let s = sport.to_lowercase();
+    if s.contains("run") || s.contains("walk") || s.contains("hik") {
+        10.0 // faster than 400 m world-record pace
+    } else {
+        40.0
+    }
+}
+
+/// Computes statistics assuming a run; tests use this. The database passes the real sport.
+#[cfg(test)]
 pub fn compute(samples: &[Sample]) -> ActivityStats {
+    compute_for_sport(samples, "running")
+}
+
+/// Computes every statistic for one activity. `samples` may be in any order.
+pub fn compute_for_sport(samples: &[Sample], sport: &str) -> ActivityStats {
     let mut sorted: Vec<Sample> = samples.to_vec();
     sorted.sort_by_key(|s| s.timestamp_ms);
 
-    let track: Vec<(i64, f64)> = monotonic_distance(&sorted);
+    let track: Vec<(i64, f64)> = monotonic_distance(&sorted, max_speed_m_s(sport));
     let efforts = EFFORT_DISTANCES
         .iter()
         .filter_map(|(key, d)| best_effort(&track, key, *d))
@@ -72,16 +89,24 @@ pub fn compute(samples: &[Sample]) -> ActivityStats {
     }
 }
 
-/// Keeps readings that have a distance, and never lets cumulative distance go backwards
-/// (devices occasionally report a slightly smaller value after a GPS correction).
-fn monotonic_distance(sorted: &[Sample]) -> Vec<(i64, f64)> {
-    let mut out = Vec::with_capacity(sorted.len());
-    let mut max_so_far = f64::MIN;
+/// Keeps readings that have a distance and builds a cleaned cumulative distance: it never goes
+/// backwards (devices occasionally report a smaller value after a GPS correction), and no step
+/// adds more than `max_speed` allows for its time gap (GPS jumps).
+fn monotonic_distance(sorted: &[Sample], max_speed: f64) -> Vec<(i64, f64)> {
+    let mut out: Vec<(i64, f64)> = Vec::with_capacity(sorted.len());
+    let mut raw_max = f64::MIN;
+    let mut cleaned = 0.0;
     for s in sorted {
-        if let Some(d) = s.distance_m.filter(|d| d.is_finite()) {
-            max_so_far = max_so_far.max(d);
-            out.push((s.timestamp_ms, max_so_far));
+        let Some(d) = s.distance_m.filter(|d| d.is_finite()) else { continue };
+        if let Some(&(prev_t, _)) = out.last() {
+            let step = (d - raw_max).max(0.0);
+            let allowed = max_speed * (s.timestamp_ms - prev_t).max(0) as f64 / 1000.0;
+            cleaned += step.min(allowed);
+        } else {
+            cleaned = d;
         }
+        raw_max = raw_max.max(d);
+        out.push((s.timestamp_ms, cleaned));
     }
     out
 }
@@ -173,6 +198,22 @@ mod tests {
         assert!((effort(&stats, "5k").unwrap().duration_s - 1250.0).abs() < 1e-6);
         assert!((effort(&stats, "10k").unwrap().duration_s - 2500.0).abs() < 1e-6);
         assert!(effort(&stats, "half").is_none(), "12 km cannot hold a half marathon");
+    }
+
+    #[test]
+    fn gps_jumps_do_not_create_impossible_records() {
+        // Steady 4 m/s, but at 200 s the GPS jumps 120 m in one second (as seen in real files).
+        let mut speeds = vec![4.0; 600];
+        speeds[200] = 120.0;
+        let stats = compute_for_sport(&run(&speeds), "running");
+        let quarter = effort(&stats, "400m").unwrap();
+        assert!(quarter.duration_s >= 40.0, "400 m in {} s is impossible; the jump must be capped", quarter.duration_s);
+        // A 30 m/s step is believable on a bike but not on foot: kept for cycling, capped for running.
+        speeds[200] = 30.0;
+        let ride = effort(&compute_for_sport(&run(&speeds), "cycling"), "400m").unwrap().duration_s;
+        let jog = effort(&compute_for_sport(&run(&speeds), "running"), "400m").unwrap().duration_s;
+        assert!((ride - 93.5).abs() < 1e-6, "cycling keeps the 30 m step, got {ride}");
+        assert!((jog - 98.5).abs() < 1e-6, "running caps it at 10 m, got {jog}");
     }
 
     #[test]

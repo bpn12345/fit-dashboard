@@ -169,7 +169,8 @@ fn best_effort(db: &Database, i: BestEffortInput) -> Result<ToolOutput> {
             "SELECT {ACTIVITY_COLS}, e.duration_s, e.start_offset_s, e.end_offset_s, e.distance_m \
              FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id \
              LEFT JOIN activity_stats s ON s.activity_id = a.id \
-             WHERE e.effort_key = ? AND {wh} ORDER BY e.duration_s ASC, a.start_ts_utc ASC LIMIT {n}"
+             WHERE e.effort_key = ? AND {wh} AND {plausible} ORDER BY e.duration_s ASC, a.start_ts_utc ASC LIMIT {n}",
+            plausible = crate::records::PLAUSIBLE_SQL
         );
         let mut stmt = conn.prepare(&sql)?;
         let rows = stmt
@@ -187,7 +188,7 @@ fn best_effort(db: &Database, i: BestEffortInput) -> Result<ToolOutput> {
             })?
             .collect::<duckdb::Result<Vec<_>>>()?;
         let total = conn.query_row(
-            &format!("SELECT COUNT(*) FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id WHERE e.effort_key = ? AND {wh}"),
+            &format!("SELECT COUNT(*) FROM activity_best_efforts e JOIN activities a ON a.id = e.activity_id WHERE e.effort_key = ? AND {wh} AND {}", crate::records::PLAUSIBLE_SQL),
             params_from_iter(&params),
             |r| r.get(0),
         )?;
@@ -337,7 +338,7 @@ pub(crate) mod tests {
     use crate::models::{ParsedActivity, RecordPoint};
 
     /// A run at constant speed, one reading per second, climbing 1 m every 10 s.
-    fn activity(day: &str, sport: &str, speed: f64, seconds: i64) -> ParsedActivity {
+    pub(crate) fn activity(day: &str, sport: &str, speed: f64, seconds: i64) -> ParsedActivity {
         let records = (0..=seconds)
             .map(|s| RecordPoint {
                 timestamp_ms: s * 1000,

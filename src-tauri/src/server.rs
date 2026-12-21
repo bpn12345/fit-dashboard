@@ -1232,7 +1232,7 @@ async fn personal_records(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     Query(q): Query<RecordsSportQuery>,
-) -> Result<Json<Vec<records::DistanceRecord>>, StatusCode> {
+) -> Result<Json<records::PersonalRecords>, StatusCode> {
     ensure_session(&state, &headers)?;
     let sport = q.sport.unwrap_or_else(|| "running".to_string());
     records::personal_records(&state.db, &sport).map(Json).map_err(|e| {
