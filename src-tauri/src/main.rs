@@ -1,6 +1,8 @@
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
+#[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod ask;
+#[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod ask_tools;
 mod auth;
 mod best_efforts;

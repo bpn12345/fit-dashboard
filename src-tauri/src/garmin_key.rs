@@ -27,6 +27,7 @@ pub const GARMIN: SecretFile = SecretFile {
     label: "Garmin API key",
 };
 
+#[cfg(all(feature = "web", not(feature = "tauri-app")))]
 pub const ANTHROPIC: SecretFile = SecretFile {
     credential_file: ".anthropic-api-key.enc",
     encryption_key_file: ".anthropic-encryption-key",

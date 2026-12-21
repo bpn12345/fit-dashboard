@@ -462,6 +462,7 @@ impl Database {
     }
 
     /// Runs `f` with the connection held, for read-only query modules such as the Ask tools.
+    #[cfg(all(feature = "web", not(feature = "tauri-app")))]
     pub fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let conn = self.conn.lock().expect("db mutex poisoned");
         f(&conn)
