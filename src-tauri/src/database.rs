@@ -162,6 +162,12 @@ impl Database {
                 end_offset_s DOUBLE NOT NULL,
                 PRIMARY KEY (activity_id, effort_key)
             );
+
+            -- Garmin activities whose download held no FIT file, so sync does not request them again.
+            CREATE TABLE IF NOT EXISTS garmin_activities_without_fit (
+                activity_id BIGINT PRIMARY KEY,
+                checked_at TIMESTAMP DEFAULT now()
+            );
             "#,
         )?;
 
@@ -789,6 +795,22 @@ impl Database {
         };
         self.checkpoint_if_wal_exceeds_limit()?;
         Ok(removed)
+    }
+
+    pub fn garmin_ids_without_fit(&self) -> Result<Vec<i64>> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        let mut stmt = conn.prepare("SELECT activity_id FROM garmin_activities_without_fit")?;
+        let ids = stmt.query_map([], |row| row.get(0))?;
+        Ok(ids.collect::<std::result::Result<Vec<i64>, _>>()?)
+    }
+
+    pub fn mark_garmin_without_fit(&self, activity_id: i64) -> Result<()> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        conn.execute(
+            "INSERT INTO garmin_activities_without_fit (activity_id) VALUES (?1) ON CONFLICT DO NOTHING",
+            params![activity_id],
+        )?;
+        Ok(())
     }
 
     pub fn blacklisted_hash_count(&self) -> Result<usize> {

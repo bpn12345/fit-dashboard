@@ -188,10 +188,12 @@ async fn run_sync(app: &AppState, api_key: &str, base_url: &str) -> Result<()> {
     let local_ids = tokio::task::spawn_blocking(move || local_activity_ids(&app_for_scan))
         .await?
         .context("Could not check local FIT files and imported activities")?;
+    let listed = activities.len();
     let pending: Vec<_> = activities
         .into_iter()
         .filter(|activity| !local_ids.contains(&activity.activity_id))
         .collect();
+    tracing::info!(listed, already_known = listed - pending.len(), pending = pending.len(), "Garmin sync listed activities");
 
     sync.update_progress(|progress| {
         progress.phase = Phase::Downloading;
@@ -219,6 +221,12 @@ async fn run_sync(app: &AppState, api_key: &str, base_url: &str) -> Result<()> {
             .await
             .with_context(|| format!("Could not fetch Garmin activity {id}"))?;
         let result = save_download(response, &app.storage.fit_files_dir, id).await;
+        if matches!(result, Ok(None)) {
+            // Garmin has no FIT file for this activity; remember it so later syncs skip it.
+            if let Err(error) = app.db.mark_garmin_without_fit(id) {
+                tracing::warn!(activity_id = id, error = %error, "could not record Garmin activity without FIT");
+            }
+        }
         sync.update_progress(|progress| {
             progress.processed += 1;
             match result {
@@ -376,6 +384,7 @@ fn local_activity_ids(app: &AppState) -> Result<HashSet<i64>> {
         .iter()
         .filter_map(|name| activity_id_from_filename(name))
         .collect::<HashSet<_>>();
+    ids.extend(app.db.garmin_ids_without_fit()?);
     fs::create_dir_all(&app.storage.fit_files_dir)?;
     for entry in fs::read_dir(&app.storage.fit_files_dir)? {
         let entry = entry?;
