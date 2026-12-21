@@ -3493,3 +3493,32 @@ button:focus-visible {
 .ask-bar-track { background: var(--border); border-radius: 4px; height: 10px; overflow: hidden; }
 .ask-bar { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 .ask-bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ── Personal records ──────────────────────────────────── */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.records-table-wrap { overflow-x: auto; }
+.records-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.records-table th { text-align: left; font-weight: 600; font-size: 0.78rem; color: var(--text-secondary); padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); }
+.records-table td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.records-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.records-expand { background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; padding: 0.25rem 0; min-height: 32px; }
+.records-open { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+.records-detail td { background: var(--accent-glow); }
+.records-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); gap: 1rem; align-items: start; }
+.records-top { margin: 0.3rem 0 0; padding-left: 1.2rem; }
+.records-top li { margin: 0.15rem 0; }
+.link-btn { background: none; border: 0; padding: 0.15rem 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.records-progression { display: flex; flex-direction: column; gap: 0.25rem; }
+.records-progression svg { width: 100%; height: auto; max-width: 240px; }
+.run-efforts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.run-effort {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; position: relative;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text);
+  padding: 0.5rem 0.75rem; min-width: 110px; cursor: pointer; font: inherit;
+}
+.run-effort:hover, .run-effort:focus-visible { border-color: var(--accent); outline: none; }
+.run-effort-label { font-size: 0.78rem; color: var(--text-secondary); }
+.run-effort-time { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.run-effort-badge { position: absolute; top: 0.35rem; right: 0.45rem; font-size: 0.7rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 6px; background: var(--border); }
+.run-effort-badge.rank-1 { background: var(--accent); color: #fff; }
+@media (max-width: 600px) { .records-detail-grid { grid-template-columns: 1fr; } .records-table th:nth-child(3), .records-table td:nth-child(3) { display: none; } }

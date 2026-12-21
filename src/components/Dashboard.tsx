@@ -15,6 +15,7 @@ import { DateRange } from "react-day-picker";
 import { DonationBanner } from "./DonationBanner";
 import { SettingsPanel } from "./SettingsPanel";
 import { AskPanel } from "./AskPanel";
+import { PersonalRecordsPanel, RunBestEfforts } from "./PersonalRecords";
 import { zoomForEffort } from "../lib/ask";
 import { api } from "../lib/api";
 import { isTauri } from "@tauri-apps/api/core";
@@ -495,6 +496,14 @@ export function Dashboard({ onLogout }: Props) {
     setAskOpen(false);
     askButtonRef.current?.focus();
   }, []);
+
+  // Opens an activity in the Individual view, optionally framing a best-effort stretch.
+  const openActivityAtEffort = useCallback((a: Activity, effort?: { startS: number; endS: number }) => {
+    setPendingEffortZoom(effort ? { activityId: a.id, ...effort } : null);
+    setTelemetryZoom(null);
+    void selectActivity(a);
+    setTab("individual");
+  }, [selectActivity]);
 
   // Frame the best-effort stretch on the charts once the opened activity's records are loaded.
   useEffect(() => {
@@ -1174,10 +1183,7 @@ export function Dashboard({ onLogout }: Props) {
         activities={activities}
         distanceUnit={distanceUnit}
         onOpenActivity={(a, effort) => {
-          setPendingEffortZoom(effort ? { activityId: a.id, ...effort } : null);
-          setTelemetryZoom(null);
-          void selectActivity(a);
-          setTab("individual");
+          openActivityAtEffort(a, effort);
           closeAsk();
         }}
         onCompare={(ids) => {
@@ -1600,6 +1606,7 @@ export function Dashboard({ onLogout }: Props) {
               </div>
               <OverviewLocationMap records={overviewRecords} mapStyle={mapStyle} setMapStyle={setMapStyle} />
               <OverviewWeeklyTrend activities={filtered} distanceUnit={distanceUnit} theme={theme} />
+              <PersonalRecordsPanel activities={activities} distanceUnit={distanceUnit} onOpen={openActivityAtEffort} />
               <OverviewActivityTable activities={filtered} distanceUnit={distanceUnit} timeFormat={timeFormat} />
             </>
             )
@@ -1655,6 +1662,9 @@ export function Dashboard({ onLogout }: Props) {
                 <ActivityMap records={selectedRecords} mapStyle={mapStyle} setMapStyle={setMapStyle} lapTimestampsUtc={lapTimestampsUtc} />
               </div>
               <ActivityInsights records={selectedRecords} theme={theme} distanceUnit={distanceUnit} heartRateZoneBoundsBpm={hrZoneBounds} zoomRange={telemetryZoom} onZoomChange={setTelemetryZoom} lapTimestampsUtc={lapTimestampsUtc} smoothGraphs={smoothGraphs} />
+              {selectedActivity && (
+                <RunBestEfforts activityId={selectedActivity.id} records={records} distanceUnit={distanceUnit} onZoom={setTelemetryZoom} />
+              )}
               {lapRows.length > 0 && (
                 <div className="panel laps-table-panel">
                   <h3>{t("detail.laps")}</h3>

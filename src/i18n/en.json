@@ -353,5 +353,19 @@
   "ai.removeKey": "Remove key",
   "ai.privacy": "Only your question and numbers (dates, distances, times) are sent to Claude, never activity names or GPS.",
   "ai.recompute": "Recompute records",
-  "ai.recomputed": "Recomputed records for {count} activities in {seconds} s."
+  "ai.recomputed": "Recomputed records for {count} activities in {seconds} s.",
+  "activityMap.shortcuts": "Change replay speed. Keys: Space play/pause, ← → step, [ ] slower/faster",
+  "records.title": "Personal records (running)",
+  "records.loading": "Loading records…",
+  "records.distance": "Distance",
+  "records.time": "Time",
+  "records.pace": "Pace",
+  "records.date": "Date",
+  "records.actions": "Actions",
+  "records.top3": "Fastest 3 of {count} runs",
+  "records.progression": "Record broken {count} time(s)",
+  "records.progressionAria": "Record improved from {from} to {to} over {count} steps",
+  "records.runTitle": "Best efforts in this run",
+  "records.rankOf": "Rank {rank} of {count} runs",
+  "records.runHint": "Click an effort to zoom the charts to that stretch."
 }

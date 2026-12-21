@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PLAYBACK_OPTIONS, playbackLabel, playbackSpeed, shortcutAction, stepIndex } from "../lib/playback";
 import maplibregl, { type StyleSpecification } from "maplibre-gl";
 import type { RecordPoint } from "../types";
 import type { MapStyle } from "../stores/settingsStore";
@@ -14,7 +15,6 @@ type Props = {
 };
 
 type PathColorMode = "solid" | "speed" | "heart_rate" | "cadence" | "altitude" | "power" | "temperature" | "time";
-const PLAYBACK_SPEEDS = [1, 2, 4, 8, 16, 32] as const;
 
 const IconPlay = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -425,7 +425,7 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
   const coordinatesRef = useRef(coordinates);
   const distanceUnitRef = useRef(distanceUnit);
   const maxTimelineIndex = Math.max(0, coordinates.length - 1);
-  const playbackSpeed = PLAYBACK_SPEEDS[playbackSpeedIndex];
+  const playbackOption = PLAYBACK_OPTIONS[playbackSpeedIndex];
 
   const firstTimestampMs = useMemo(
     () => gpsRecords.find((r) => Number.isFinite(r.timestamp_ms))?.timestamp_ms ?? 0,
@@ -532,7 +532,7 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
       lastFrameTimeRef.current = time;
 
       const maxIndex = Math.max(0, coordinatesRef.current.length - 1);
-      const nextElapsedMs = playheadElapsedMsRef.current + (deltaSeconds * 1000 * PLAYBACK_SPEEDS[playbackSpeedIndex]);
+      const nextElapsedMs = playheadElapsedMsRef.current + (deltaSeconds * 1000 * playbackSpeed(PLAYBACK_OPTIONS[playbackSpeedIndex], totalElapsedMs / 1000));
 
       if (nextElapsedMs >= totalElapsedMs) {
         playheadElapsedMsRef.current = totalElapsedMs;
@@ -778,6 +778,27 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
     map.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 550 });
   }
 
+  // Keyboard: Space play/pause, arrows step ~1% of the route, [ and ] change speed.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || coordinatesRef.current.length < 2) return;
+      if (document.querySelector(".settings-overlay")) return; // Settings or Ask panel is open
+      const action = shortcutAction(e.key, (e.target as HTMLElement | null)?.tagName ?? "");
+      if (!action) return;
+      e.preventDefault();
+      const count = coordinatesRef.current.length;
+      if (action === "toggle") togglePlaybackRef.current();
+      else if (action === "faster") setPlaybackSpeedIndex((i) => Math.min(PLAYBACK_OPTIONS.length - 1, i + 1));
+      else if (action === "slower") setPlaybackSpeedIndex((i) => Math.max(0, i - 1));
+      else {
+        setIsPlaying(false);
+        setTimelineIndex(stepIndex(timelineIndexRef.current, action === "forward" ? 1 : -1, count));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   function togglePlayback() {
     if (coordinates.length < 2) return;
     if (isPlaying) {
@@ -792,6 +813,9 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
     }
     setIsPlaying(true);
   }
+
+  const togglePlaybackRef = useRef(togglePlayback);
+  togglePlaybackRef.current = togglePlayback;
 
   /* ── Map lifecycle ──────────────────────────────────────────── */
 
@@ -1008,10 +1032,11 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
         <button
           className="btn-outline-secondary map-playback-speed"
           type="button"
-          onClick={() => setPlaybackSpeedIndex((i) => (i + 1) % PLAYBACK_SPEEDS.length)}
+          onClick={() => setPlaybackSpeedIndex((i) => (i + 1) % PLAYBACK_OPTIONS.length)}
+          title={t("activityMap.shortcuts")}
           disabled={coordinates.length < 2}
         >
-          {t("activityMap.speed")} {playbackSpeed}x
+          {t("activityMap.speed")} {playbackLabel(playbackOption)}
         </button>
         <span className="map-playback-time">{formatElapsed(currentElapsedSeconds)} / {formatElapsed(totalElapsedSeconds)}</span>
       </div>
