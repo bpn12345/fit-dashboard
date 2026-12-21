@@ -192,7 +192,7 @@ export function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey
             <tbody>
               {visible.map((r) => (
                 <tr key={r.activity_id}>
-                  <td className="num">{r.rank}{rankBadge(r.rank) && <span className={`run-effort-badge inline rank-${r.rank}`}>{rankBadge(r.rank)}</span>}</td>
+                  <td className="num">{r.rank}{rankBadge(r.rank) && <span className={`run-effort-badge inline rank-${r.rank}`}>{rankBadge(r.rank, !!(from || to))}</span>}</td>
                   <td className="num">{formatDuration(r.duration_s)}</td>
                   <td className="num">{formatPace(r.pace_s_per_km, distanceUnit)}</td>
                   <td>{formatDay(r.date)}</td>

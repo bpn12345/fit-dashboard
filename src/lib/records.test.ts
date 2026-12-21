@@ -16,6 +16,9 @@ describe("records helpers", () => {
     expect(rankBadge(2)).toBe("2nd");
     expect(rankBadge(3)).toBe("3rd");
     expect(rankBadge(4)).toBeNull();
+    // First within a limited time range is not necessarily a personal record.
+    expect(rankBadge(1, true)).toBe("Best");
+    expect(rankBadge(2, true)).toBe("2nd");
   });
 
   it("plots record progression with time left to right and faster higher", () => {

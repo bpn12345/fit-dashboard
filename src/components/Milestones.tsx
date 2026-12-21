@@ -115,7 +115,7 @@ export function MilestonesPanel({ activities, distanceUnit, onOpen }: {
                     ) : delta !== null && m.all_time_best ? (
                       <span>{t("milestones.vsPr", { delta: formatDuration(delta), date: formatDay(m.all_time_best.date) })}</span>
                     ) : null}
-                    <span>{t("milestones.attempts", { count: m.attempts })}</span>
+                    <span>{t(m.attempts === 1 ? "milestones.attempt" : "milestones.attempts", { count: m.attempts })}</span>
                   </div>
                   <button type="button" className="btn-secondary records-open"
                     onClick={() => m.best && open(m.best.activity_id, m.best.start_offset_s, m.best.end_offset_s)}>

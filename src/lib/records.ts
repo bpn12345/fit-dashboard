@@ -49,8 +49,9 @@ export function effortLabel(key: string): string {
   return LABELS[key] ?? key;
 }
 
-export function rankBadge(rank: number): string | null {
-  return rank === 1 ? "PR" : rank === 2 ? "2nd" : rank === 3 ? "3rd" : null;
+/** Badge for a top-3 rank. Within a limited time range (`inRange`) first place is "Best", not a PR. */
+export function rankBadge(rank: number, inRange = false): string | null {
+  return rank === 1 ? (inRange ? "Best" : "PR") : rank === 2 ? "2nd" : rank === 3 ? "3rd" : null;
 }
 
 /** Points for a small progression chart: x by date, y by time with faster (lower) at the top. */
