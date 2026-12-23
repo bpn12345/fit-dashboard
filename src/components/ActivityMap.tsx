@@ -6,6 +6,7 @@ import type { MapStyle } from "../stores/settingsStore";
 import { useSettingsStore } from "../stores/settingsStore";
 import { convertElevationMeters, convertSpeedKmh, elevationLabel, speedLabel } from "../lib/units";
 import { useTranslation } from "../lib/i18n";
+import { ExpandablePanel, usePanelExpanded } from "./ExpandablePanel";
 
 type Props = {
   records: RecordPoint[];
@@ -767,6 +768,9 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
     }
   }
 
+  const isExpanded = usePanelExpanded("map");
+  const wasExpandedRef = useRef(false);
+
   function resetZoomToRoute() {
     const map = mapRef.current;
     const coords = coordinatesRef.current;
@@ -775,13 +779,26 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
       (b, c) => b.extend(c as [number, number]),
       new maplibregl.LngLatBounds(coords[0] as [number, number], coords[0] as [number, number])
     );
-    map.fitBounds(bounds, { padding: 40, maxZoom: 16, duration: 550 });
+    map.fitBounds(bounds, { padding: 40, maxZoom: isExpanded ? 18 : 16, duration: 550 });
   }
+
+  // Full screen: fit the route to the new size, and let plain scrolling zoom since no page scrolls behind it.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || isExpanded === wasExpandedRef.current) return;
+    wasExpandedRef.current = isExpanded;
+    if (isExpanded) map.cooperativeGestures.disable();
+    else map.cooperativeGestures.enable();
+    map.resize();
+    resetZoomToRoute();
+  }, [isExpanded]);
 
   // Keyboard: Space play/pause, arrows step ~1% of the route, [ and ] change speed.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || coordinatesRef.current.length < 2) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || coordinatesRef.current.length < 2) return;
+      const fullScreen = document.querySelector<HTMLElement>(".expandable-panel.expanded");
+      if (fullScreen && fullScreen.dataset.panelId !== "map") return; // another panel covers the map
       if (document.querySelector(".settings-overlay")) return; // Settings or Ask panel is open
       const action = shortcutAction(e.key, (e.target as HTMLElement | null)?.tagName ?? "");
       if (!action) return;
@@ -947,9 +964,11 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
   }, [timelineIndex]);
 
   return (
-    <section className="panel map-panel">
-      <div className="map-header">
-        <h3>{t("activityMap.gpsRoute")}</h3>
+    <ExpandablePanel
+      id="map"
+      title={t("activityMap.gpsRoute")}
+      className="map-panel"
+      headerExtra={(
         <div className="map-controls">
           <div className="map-control">
             <span>{t("activityMap.style")}</span>
@@ -982,8 +1001,8 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
             {t("activityMap.telemetry")} {telemetryEnabled ? t("activityMap.on") : t("activityMap.off")}
           </button>
         </div>
-      </div>
-
+      )}
+    >
       <div className="map-canvas-wrap">
         <div ref={mapContainerRef} className="map-canvas" />
         <button className="btn-outline-secondary map-reset-zoom-btn" onClick={resetZoomToRoute}>
@@ -1057,6 +1076,6 @@ export function ActivityMap({ records, mapStyle, setMapStyle, lapTimestampsUtc =
           {t("activityMap.noGpsCoordinates")}
         </p>
       )}
-    </section>
+    </ExpandablePanel>
   );
 }
