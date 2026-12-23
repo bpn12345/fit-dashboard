@@ -32,6 +32,12 @@ export function enableChartWheelPageScroll(chart: ChartLike) {
       return;
     }
 
+    // Full screen covers the page, so there is nothing to scroll.
+    if (dom.closest(".expandable-panel.expanded")) {
+      event.preventDefault();
+      return;
+    }
+
     if (scrollParent) {
       scrollParent.scrollBy({
         top: event.deltaY,

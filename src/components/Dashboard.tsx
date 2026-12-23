@@ -16,6 +16,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import { AskPanel } from "./AskPanel";
 import { PersonalRecordsPanel, RunBestEfforts } from "./PersonalRecords";
 import { MilestonesPanel } from "./Milestones";
+import { ExpandablePanel, ExpandablePanels } from "./ExpandablePanel";
 import { zoomForEffort } from "../lib/ask";
 import { api } from "../lib/api";
 import { isTauri } from "@tauri-apps/api/core";
@@ -1108,6 +1109,13 @@ export function Dashboard({ onLogout }: Props) {
     return out;
   }, [selectedActivity, selectedMetadata, recordStats, distanceDivisorValue, distanceSuffix, distanceUnit, lapTimestampsUtc.length, t]);
 
+  const fullscreenDetails = useMemo(() => {
+    if (!selectedActivity) return [];
+    const stats = ["distance", "duration", "avg_hr"].map((key) => detailStats.find((d) => d.key === key)?.value);
+    return [formatDate(selectedActivity.start_ts_utc), ...stats].filter((v): v is string => !!v);
+  }, [selectedActivity, detailStats]);
+  const resetTelemetryZoom = useCallback(() => setTelemetryZoom(null), []);
+
   const lapRows = useMemo(() => {
     const laps = selectedMetadata?.laps ?? [];
     let cumulativeSeconds = 0;
@@ -1610,7 +1618,14 @@ export function Dashboard({ onLogout }: Props) {
           ) : tab === "compare" ? (
             <CompareCharts compareIds={compareIds} activities={activities} theme={theme} distanceUnit={distanceUnit} />
           ) : selectedActivity ? (
-            <>
+            <ExpandablePanels
+              resetKey={selectedActivity.id}
+              title={selectedActivity.activity_name || selectedActivity.file_name}
+              details={fullscreenDetails}
+              smoothGraphs={smoothGraphs}
+              onSmoothChange={setSmoothGraphs}
+              onResetZoom={resetTelemetryZoom}
+            >
               <div className="detail-header">
                 <div className="detail-title-row">
                   <h2>{selectedActivity.activity_name || selectedActivity.file_name}</h2>
@@ -1655,7 +1670,7 @@ export function Dashboard({ onLogout }: Props) {
                 </div>
               </div>
               <div className="detail-grid">
-                <div className="panel"><h3>{t("detail.heartRateAndPace")}</h3><ActivityChart records={selectedRecords} theme={theme} distanceUnit={distanceUnit} heartRateZoneBoundsBpm={hrZoneBounds} zoomRange={telemetryZoom} onZoomChange={setTelemetryZoom} lapTimestampsUtc={lapTimestampsUtc} smoothGraphs={smoothGraphs} /></div>
+                <ExpandablePanel id="heart-rate-pace" title={t("detail.heartRateAndPace")} timeAxis><ActivityChart records={selectedRecords} theme={theme} distanceUnit={distanceUnit} heartRateZoneBoundsBpm={hrZoneBounds} zoomRange={telemetryZoom} onZoomChange={setTelemetryZoom} lapTimestampsUtc={lapTimestampsUtc} smoothGraphs={smoothGraphs} /></ExpandablePanel>
                 <ActivityMap records={selectedRecords} mapStyle={mapStyle} setMapStyle={setMapStyle} lapTimestampsUtc={lapTimestampsUtc} />
               </div>
               <ActivityInsights records={selectedRecords} theme={theme} distanceUnit={distanceUnit} heartRateZoneBoundsBpm={hrZoneBounds} zoomRange={telemetryZoom} onZoomChange={setTelemetryZoom} lapTimestampsUtc={lapTimestampsUtc} smoothGraphs={smoothGraphs} />
@@ -1743,7 +1758,7 @@ export function Dashboard({ onLogout }: Props) {
                   </div>
                 </div>
               )}
-            </>
+            </ExpandablePanels>
           ) : (
             <div className="empty-state">
               <span className="empty-icon"><IconBarChart size={40} /></span>

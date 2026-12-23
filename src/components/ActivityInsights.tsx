@@ -11,6 +11,7 @@ import {
   type DistanceUnit,
 } from "../lib/units";
 import { useTranslation } from "../lib/i18n";
+import { ExpandablePanel } from "./ExpandablePanel";
 
 type Props = {
   records: RecordPoint[];
@@ -599,39 +600,32 @@ export function ActivityInsights({
 
   return (
     <section className="insight-grid">
-      <article className="panel">
-        <h3>{tr("insights.speedTrend")}</h3>
+      <ExpandablePanel id="speed" title={tr("insights.speedTrend")} timeAxis>
         <ReactECharts option={timelineOption} onEvents={zoomEvents} onChartReady={enableChartWheelPageScroll} notMerge style={{ height: 280, width: "100%" }} />
-      </article>
+      </ExpandablePanel>
       {hasPowerData && hasHeartRateData && (
-        <article className="panel">
-          <h3>{tr("insights.heartRateZoneTime")}</h3>
+        <ExpandablePanel id="hr-zones" title={tr("insights.heartRateZoneTime")}>
           <ReactECharts option={zoneOption} onChartReady={enableChartWheelPageScroll} notMerge style={{ height: 280, width: "100%" }} />
-        </article>
+        </ExpandablePanel>
       )}
       {hasHeartRateData && (
-        <article className="panel">
-          <h3>{tr("insights.hrHistogram")}</h3>
+        <ExpandablePanel id="hr-histogram" title={tr("insights.hrHistogram")}>
           <ReactECharts option={hrHistogramOption} onChartReady={enableChartWheelPageScroll} notMerge style={{ height: 280, width: "100%" }} />
-        </article>
+        </ExpandablePanel>
       )}
-      <article className="panel">
-        <h3>{hasPowerData ? tr("insights.cadenceAndPower") : tr("insights.cadence")}</h3>
+      <ExpandablePanel id="cadence" title={hasPowerData ? tr("insights.cadenceAndPower") : tr("insights.cadence")} timeAxis>
         <ReactECharts option={cadenceOption} onEvents={zoomEvents} onChartReady={enableChartWheelPageScroll} notMerge style={{ height: 280, width: "100%" }} />
-      </article>
-      <article className="panel">
-        <h3>{tr("insights.effortHeatmap")}</h3>
+      </ExpandablePanel>
+      <ExpandablePanel id="effort-heatmap" title={tr("insights.effortHeatmap")}>
         <ReactECharts option={heatOption} onChartReady={enableChartWheelPageScroll} notMerge style={{ height: 280, width: "100%" }} />
-      </article>
-      <article className="panel">
-        <h3>{tr("insights.elevation")}</h3>
+      </ExpandablePanel>
+      <ExpandablePanel id="elevation" title={tr("insights.elevation")} timeAxis>
         <ReactECharts option={elevationOption} onEvents={zoomEvents} onChartReady={enableChartWheelPageScroll} notMerge style={{ height: 280, width: "100%" }} />
-      </article>
+      </ExpandablePanel>
       {hasPowerData && hasHeartRateData && (
-        <article className="panel">
-          <h3>{tr("insights.powerVsHeartRate")}</h3>
+        <ExpandablePanel id="power-hr" title={tr("insights.powerVsHeartRate")}>
           <ReactECharts option={scatterOption} onChartReady={enableChartWheelPageScroll} notMerge style={{ height: 280, width: "100%" }} />
-        </article>
+        </ExpandablePanel>
       )}
     </section>
   );
