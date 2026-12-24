@@ -3470,3 +3470,9 @@ button:focus-visible {
 .weight-review-row { padding: 0.75rem 0.85rem; border-radius: 10px; border: 1px solid var(--border); background: var(--stat-bg); }
 .weight-review-row p { margin: 0; overflow-wrap: anywhere; }
 .weight-review-row .garmin-actions { margin-top: 0.6rem; }
+
+/* Squats */
+.squat-panel { flex-shrink: 0; }
+.squat-verdict { margin: 0 0 0.4rem; }
+.squat-table th:last-child, .squat-table td:last-child { min-width: 9rem; }
+@media (max-width: 600px) { .squat-table th:nth-child(3), .squat-table td:nth-child(3) { display: table-cell; } }

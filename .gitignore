@@ -44,3 +44,7 @@ desktop.ini
 
 # TypeScript cache
 *.tsbuildinfo
+
+# Personal data read by the dashboard; never commit it
+local/
+squat-sessions.json

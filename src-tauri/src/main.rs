@@ -16,6 +16,7 @@ mod models;
 mod records;
 #[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod server;
+mod squats;
 mod state;
 mod weight;
 #[cfg(feature = "tauri-app")]
