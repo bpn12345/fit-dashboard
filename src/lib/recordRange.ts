@@ -1,31 +1,11 @@
-// Time ranges and small helpers for the Best Run Milestones panel.
+// Time ranges and small helpers for the running records panel.
 
-/** The distances the panel always shows, in display order. */
-export const MILESTONE_KEYS = ["5k", "1mi", "10k", "10mi"] as const;
-
-export type MilestoneRange =
+export type RecordRange =
   | { preset: "all" | "ytd" | "12m" | "6m" | "90d" | "30d" }
   | { preset: "year"; year: number }
   | { preset: "custom"; from: string; to: string };
 
 export type DateBounds = { from?: string; to?: string };
-
-export type Milestone = {
-  key: string;
-  distance_m: number;
-  best: MilestoneEffort | null;
-  attempts: number;
-  all_time_best: MilestoneEffort | null;
-};
-
-export type MilestoneEffort = {
-  activity_id: number;
-  date: string;
-  duration_s: number;
-  pace_s_per_km: number;
-  start_offset_s: number;
-  end_offset_s: number;
-};
 
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -42,7 +22,7 @@ function monthsBack(d: Date, months: number): Date {
 }
 
 /** Inclusive YYYY-MM-DD bounds for a range, relative to `today` (local date). */
-export function rangeFor(range: MilestoneRange, today: Date): DateBounds {
+export function rangeFor(range: RecordRange, today: Date): DateBounds {
   const to = iso(today);
   switch (range.preset) {
     case "all":
@@ -68,7 +48,7 @@ export function rangeFor(range: MilestoneRange, today: Date): DateBounds {
   }
 }
 
-/** Years that have at least one run, newest first, for the year chips. */
+/** Years that have at least one run, newest first, for the range picker. */
 export function yearsWithRuns(activities: { sport: string; start_ts_utc: string }[]): number[] {
   const years = new Set<number>();
   for (const a of activities) {
@@ -86,14 +66,14 @@ export function deltaToPr(
 ): number | null {
   if (!best || !pr) return null;
   if (best.activity_id === pr.activity_id) return 0;
-  return Math.max(0, Math.round(best.duration_s - pr.duration_s));
+  return Math.max(0, Math.round(best.duration_s) - Math.round(pr.duration_s));
 }
 
 const SIMPLE = new Set(["all", "ytd", "12m", "6m", "90d", "30d"]);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The range saved in localStorage, or all time if missing or invalid. */
-export function parseStoredRange(stored: string | null): MilestoneRange {
+export function parseStoredRange(stored: string | null): RecordRange {
   try {
     const v = JSON.parse(stored ?? "null");
     if (v && SIMPLE.has(v.preset)) return { preset: v.preset };

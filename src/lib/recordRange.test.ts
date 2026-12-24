@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deltaToPr, parseStoredRange, rangeFor, yearsWithRuns } from "./milestones";
+import { deltaToPr, parseStoredRange, rangeFor, yearsWithRuns } from "./recordRange";
 
 const day = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
@@ -56,6 +56,9 @@ describe("deltaToPr", () => {
   });
   it("is how much slower the range best is", () => {
     expect(deltaToPr(e(8, 1351), e(7, 1309))).toBe(42);
+  });
+  it("matches the two times as shown, to the second", () => {
+    expect(deltaToPr(e(8, 1449.4), e(7, 1361.6))).toBe(87); // 24:09 and 22:42
   });
   it("is null without a run in the range", () => {
     expect(deltaToPr(null, e(7, 1309))).toBeNull();

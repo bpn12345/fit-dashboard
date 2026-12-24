@@ -21,6 +21,7 @@ use crate::{
     garmin::{GarminStatus, GarminSync, SyncProgress as GarminSyncProgress},
     models::{Credentials, RenameActivityPayload, TokenResponse, UnlockPayload},
     state::AppState,
+    weight,
 };
 
 const UNLOCK_FAILED_COUNT_KEY: &str = "auth.unlock.failed_count";
@@ -54,6 +55,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/garmin/status", get(garmin_status))
         .route("/api/garmin/api-key", put(set_garmin_key))
         .route("/api/garmin/sync", post(start_garmin_sync))
+        .route("/api/weight", get(weight_status))
+        .route("/api/weight/source", put(set_weight_source))
+        .route("/api/weight/sync", post(start_weight_sync))
+        .route("/api/weight/review", post(resolve_weight_review))
         .route("/api/storage-info", get(get_storage_info))
         .route("/api/blacklist/count", get(get_blacklisted_hash_count))
         .route("/api/blacklist/clear", post(clear_blacklisted_hashes))
@@ -71,7 +76,6 @@ pub fn app(state: AppState) -> Router {
         .route("/api/stats/recompute", post(recompute_stats))
         .route("/api/personal-records", get(personal_records))
         .route("/api/personal-records/{key}", get(distance_ranking))
-        .route("/api/milestones", get(milestones))
         .route("/api/activities/{id}/efforts", get(activity_efforts))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(
@@ -1250,6 +1254,54 @@ async fn recompute_stats(State(state): State<Arc<AppState>>, headers: HeaderMap)
 }
 
 // ============================================================================
+// WEIGHT
+// ============================================================================
+
+async fn weight_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<weight::WeightStatus>, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::status(&state).map(Json).map_err(|e| json_error(500, format!("{e:#}")))
+}
+
+#[derive(Deserialize)]
+struct WeightSourcePayload {
+    /// An iCloud Drive folder link or a folder path, or null to remove the saved one.
+    source: Option<String>,
+}
+
+async fn set_weight_source(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<WeightSourcePayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::set_source(&state, payload.source.as_deref()).await.map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn start_weight_sync(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::start_sync((*state).clone()).map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct WeightReviewPayload {
+    key: String,
+    /// The checked values, or null to skip the report.
+    reading: Option<weight::Reading>,
+}
+
+async fn resolve_weight_review(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<WeightReviewPayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::resolve_review(&state, &payload.key, payload.reading.as_ref()).map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ============================================================================
 // PERSONAL RECORDS
 // ============================================================================
 
@@ -1274,27 +1326,14 @@ impl RecordsSportQuery {
     }
 }
 
-async fn milestones(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    Query(q): Query<RecordsSportQuery>,
-) -> Result<Json<Vec<records::Milestone>>, StatusCode> {
-    ensure_session(&state, &headers)?;
-    let range = q.range()?;
-    records::milestones(&state.db, &q.sport(), range).map(Json).map_err(|e| {
-        tracing::warn!(error = %e, "milestones failed");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })
-}
-
 async fn personal_records(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     Query(q): Query<RecordsSportQuery>,
 ) -> Result<Json<records::PersonalRecords>, StatusCode> {
     ensure_session(&state, &headers)?;
-    let sport = q.sport.unwrap_or_else(|| "running".to_string());
-    records::personal_records(&state.db, &sport).map(Json).map_err(|e| {
+    let range = q.range()?;
+    records::personal_records(&state.db, &q.sport(), range).map(Json).map_err(|e| {
         tracing::warn!(error = %e, "personal records failed");
         StatusCode::INTERNAL_SERVER_ERROR
     })

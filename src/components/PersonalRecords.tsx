@@ -1,16 +1,18 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
-import { formatDay, formatDuration, formatPace } from "../lib/ask";
+import { formatDay, formatDistance, formatDuration, formatPace } from "../lib/ask";
 import { useTranslation } from "../lib/i18n";
+import { deltaToPr, parseStoredRange, rangeFor, yearsWithRuns, type DateBounds, type RecordRange } from "../lib/recordRange";
 import { effortLabel, nextSort, progressionPoints, rankBadge, sortRanking, zoomForRunEffort, type EffortRow, type PersonalRecords, type RankedEffort, type RankingRow, type SortKey, type SortState } from "../lib/records";
-import { formatDistance } from "../lib/ask";
 import type { DistanceUnit } from "../lib/units";
-import type { DateBounds } from "../lib/milestones";
 import type { Activity, RecordPoint } from "../types";
 
 type OpenEffort = (activity: Activity, effort: { startS: number; endS: number }) => void;
 
-/** Overview panel: best time per distance, top 3 and how the record improved. */
+const STORAGE_KEY = "milestones.range"; // older name, kept so saved choices survive
+const PRESETS = ["all", "ytd", "12m", "6m", "90d", "30d"] as const;
+
+/** Overview panel: best times per distance in a time range, how each record improved, and every run ranked. */
 export function PersonalRecordsPanel({ activities, distanceUnit, onOpen, onOpenActivity }: {
   activities: Activity[];
   distanceUnit: DistanceUnit;
@@ -18,92 +20,129 @@ export function PersonalRecordsPanel({ activities, distanceUnit, onOpen, onOpenA
   onOpenActivity: (activity: Activity) => void;
 }) {
   const { t } = useTranslation();
-  const [records, setRecords] = useState<PersonalRecords | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const byId = new Map(activities.map((a) => [a.id, a]));
+  const [range, setRange] = useState<RecordRange>(() => parseStoredRange(localStorage.getItem(STORAGE_KEY)));
+  const [records, setRecords] = useState<{ allTime: PersonalRecords; inRange: PersonalRecords } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [selected, setSelected] = useState("5k");
+  const [rankingOpen, setRankingOpen] = useState(false);
+  const byId = useMemo(() => new Map(activities.map((a) => [a.id, a])), [activities]);
+  const years = useMemo(() => yearsWithRuns(activities), [activities]);
+  const bounds = rangeFor(range, new Date());
+  const { from, to } = bounds;
 
-  // Reload when the activity count changes (imports, deletes).
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(range));
+  }, [range]);
+
+  // Reload when the range or the activity count changes (imports, deletes).
   useEffect(() => {
     let live = true;
-    api.personalRecords("running").then((r) => live && setRecords(r)).catch(() => live && setRecords({ distances: [], excluded: [] }));
+    setFailed(false);
+    const allTime = api.personalRecords("running");
+    Promise.all([allTime, from || to ? api.personalRecords("running", { from, to }) : allTime])
+      .then(([all, inRange]) => { if (live) setRecords({ allTime: all, inRange }); })
+      .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [activities.length]);
+  }, [from, to, activities.length]);
 
-  const rows = (records?.distances ?? []).filter((r) => r.top.length > 0);
-  if (records && rows.length === 0) return null;
+  if (records && records.allTime.excluded.length === 0 && records.allTime.distances.every((d) => d.top.length === 0)) return null;
 
   const open = (e: EffortRow) => {
     const a = byId.get(e.activity_id);
     if (a) onOpen(a, { startS: e.start_offset_s, endS: e.end_offset_s });
   };
+  const chooseRange = (value: string) => {
+    const preset = PRESETS.find((p) => p === value);
+    if (preset) setRange({ preset });
+    else if (value === "custom") setRange({ preset: "custom", from: from ?? "", to: to ?? "" });
+    else setRange({ preset: "year", year: Number(value) });
+  };
+
+  const custom = range.preset === "custom" ? range : null;
+  const current = records?.inRange.distances.find((d) => d.key === selected);
+  const allTime = records?.allTime.distances.find((d) => d.key === selected);
+  const best = current?.top[0];
+  const pr = allTime?.top[0];
+  const delta = deltaToPr(best ?? null, pr ?? null);
 
   return (
-    <div className="panel records-panel">
-      <h3>{t("records.title")}</h3>
-      {!records ? <p className="small">{t("records.loading")}</p> : (
-        <div className="records-table-wrap">
-          <table className="records-table">
-            <thead>
-              <tr>
-                <th>{t("records.distance")}</th>
-                <th>{t("records.time")}</th>
-                <th>{t("records.pace")}</th>
-                <th>{t("records.date")}</th>
-                <th><span className="visually-hidden">{t("records.actions")}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const best = r.top[0];
-                const isOpen = expanded === r.key;
-                return (
-                  <Fragment key={r.key}>
-                    <tr>
-                      <td>
-                        <button type="button" className="records-expand" aria-expanded={isOpen}
-                          onClick={() => setExpanded(isOpen ? null : r.key)}>
-                          <span aria-hidden="true">{isOpen ? "▾" : "▸"}</span> {effortLabel(r.key)}
+    <section className="panel records-panel" aria-labelledby="records-title">
+      <div className="milestones-head">
+        <h3 id="records-title">{t("records.title")}</h3>
+        <label className="small">{t("records.range")}{" "}
+          <select className="records-range" value={range.preset === "year" ? String(range.year) : range.preset} onChange={(e) => chooseRange(e.target.value)}>
+            {PRESETS.map((p) => <option key={p} value={p}>{t(`records.preset.${p}`)}</option>)}
+            {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            <option value="custom">{t("records.preset.custom")}</option>
+          </select>
+        </label>
+      </div>
+      {custom && (
+        <div className="milestones-custom">
+          <label className="small">{t("records.from")}
+            <input type="date" value={custom.from} max={custom.to || undefined}
+              onChange={(e) => setRange({ ...custom, from: e.target.value })} />
+          </label>
+          <label className="small">{t("records.to")}
+            <input type="date" value={custom.to} min={custom.from || undefined}
+              onChange={(e) => setRange({ ...custom, to: e.target.value })} />
+          </label>
+        </div>
+      )}
+
+      {failed && <p className="small" role="alert">{t("records.failed")}</p>}
+      {!records ? !failed && <p className="small">{t("records.loading")}</p> : (
+        <>
+          <div className="run-efforts records-distances" role="group" aria-label={t("records.rankingChoose")}>
+            {records.inRange.distances.map((d) => (
+              <button key={d.key} type="button" className="run-effort" aria-pressed={d.key === selected} onClick={() => setSelected(d.key)}>
+                <span className="run-effort-label">{effortLabel(d.key)}</span>
+                <span className="run-effort-time">{d.top[0] ? formatDuration(d.top[0].duration_s) : "–"}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="records-detail-grid">
+            {!current || !best ? <p className="small" role="status">{t("records.empty")}</p> : (
+              <>
+                <div role="status">
+                  <strong className="small">{effortLabel(selected)}</strong>
+                  <div className="records-best">{formatDuration(best.duration_s)}</div>
+                  <div className="small">{formatPace(best.pace_s_per_km, distanceUnit)} · {formatDay(best.date)}</div>
+                  {delta === 0 ? <span className="run-effort-badge inline rank-1">{t("records.pr")}</span>
+                    : delta !== null && pr && <div className="small">{t("records.vsPr", { delta: formatDuration(delta), date: formatDay(pr.date) })}</div>}
+                </div>
+                <div>
+                  <strong className="small">{t("records.top3", { count: current.attempts })}</strong>
+                  <ol className="records-top">
+                    {current.top.map((e) => (
+                      <li key={e.activity_id}>
+                        <button type="button" className="link-btn" onClick={() => open(e)}>
+                          {formatDuration(e.duration_s)} · {formatDay(e.date)}
                         </button>
-                      </td>
-                      <td className="num">{formatDuration(best.duration_s)}</td>
-                      <td className="num">{formatPace(best.pace_s_per_km, distanceUnit)}</td>
-                      <td>{formatDay(best.date)}</td>
-                      <td><button type="button" className="btn-secondary records-open" onClick={() => open(best)}>{t("ask.open")}</button></td>
-                    </tr>
-                    {isOpen && (
-                      <tr className="records-detail">
-                        <td colSpan={5}>
-                          <div className="records-detail-grid">
-                            <div>
-                              <strong className="small">{t("records.top3", { count: r.attempts })}</strong>
-                              <ol className="records-top">
-                                {r.top.map((e) => (
-                                  <li key={e.activity_id}>
-                                    <button type="button" className="link-btn" onClick={() => open(e)}>
-                                      {formatDuration(e.duration_s)} · {formatDay(e.date)}
-                                    </button>
-                                  </li>
-                                ))}
-                              </ol>
-                            </div>
-                            <Progression rows={r.progression} />
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-          <DistanceRanking
-            keys={rows.map((r) => r.key)}
-            distanceUnit={distanceUnit}
-            nameOf={(id) => byId.get(id)?.activity_name ?? `#${id}`}
-            onOpen={(row) => { const a = byId.get(row.activity_id); if (a) onOpen(a, { startS: row.start_offset_s, endS: row.end_offset_s }); }}
-            refreshKey={activities.length}
-          />
-          {records.excluded.map((x) => {
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </>
+            )}
+            {allTime && allTime.progression.length > 1 && <Progression rows={allTime.progression} />}
+          </div>
+
+          <details className="records-ranking" onToggle={(e) => setRankingOpen(e.currentTarget.open)}>
+            <summary>{t("records.allRuns", { distance: effortLabel(selected) })}</summary>
+            {rankingOpen && (
+              <DistanceRanking
+                distance={selected}
+                bounds={bounds}
+                distanceUnit={distanceUnit}
+                nameOf={(id) => byId.get(id)?.activity_name ?? `#${id}`}
+                onOpen={open}
+                refreshKey={activities.length}
+              />
+            )}
+          </details>
+          {records.allTime.excluded.map((x) => {
             const a = byId.get(x.activity_id);
             return (
               <p key={x.activity_id} className="small records-excluded">
@@ -112,49 +151,36 @@ export function PersonalRecordsPanel({ activities, distanceUnit, onOpen, onOpenA
               </p>
             );
           })}
-        </div>
+        </>
       )}
-    </div>
+    </section>
   );
 }
 
 const PAGE = 20;
 
-/**
- * Every run ranked by its best time at one distance, optionally within a date range; sortable by
- * time, date or run length. Pass `selected` and `onSelect` to control the distance from outside.
- */
-export function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey, bounds, selected, onSelect, title, id = "records-ranking" }: {
-  keys: readonly string[];
+/** Every run in the range ranked by its best time at one distance; sortable by time, date or run length. */
+function DistanceRanking({ distance, bounds, distanceUnit, nameOf, onOpen, refreshKey }: {
+  distance: string;
+  bounds: DateBounds;
   distanceUnit: DistanceUnit;
   nameOf: (activityId: number) => string;
-  onOpen: (row: RankingRow) => void;
+  onOpen: (row: EffortRow) => void;
   refreshKey: number;
-  bounds?: DateBounds;
-  selected?: string;
-  onSelect?: (key: string) => void;
-  title?: string;
-  id?: string;
 }) {
   const { t } = useTranslation();
-  const [ownKey, setOwnKey] = useState(keys.includes("5k") ? "5k" : keys[0]);
-  const key = selected ?? ownKey;
-  const setKey = onSelect ?? setOwnKey;
-  const from = bounds?.from;
-  const to = bounds?.to;
+  const { from, to } = bounds;
   const [rows, setRows] = useState<RankingRow[] | null>(null);
   const [sort, setSort] = useState<SortState>({ key: "time", dir: "asc" });
   const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
-    if (!key) return;
     let live = true;
     setRows(null); setShowAll(false);
-    api.distanceRanking(key, "running", { from, to }).then((r) => live && setRows(r)).catch(() => live && setRows([]));
+    api.distanceRanking(distance, "running", { from, to }).then((r) => live && setRows(r)).catch(() => live && setRows([]));
     return () => { live = false; };
-  }, [key, refreshKey, from, to]);
+  }, [distance, refreshKey, from, to]);
 
-  if (!key) return null;
   const sorted = rows ? sortRanking(rows, sort.key, sort.dir) : [];
   const visible = showAll ? sorted : sorted.slice(0, PAGE);
   const header = (k: SortKey, label: string) => (
@@ -166,16 +192,8 @@ export function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey
   );
 
   return (
-    <section className="records-ranking" aria-labelledby={`${id}-title`}>
-      <h4 id={`${id}-title`}>{title ?? t("records.rankingTitle")}</h4>
-      <div className="records-distance-tabs" role="group" aria-label={t("records.rankingChoose")}>
-        {keys.map((k) => (
-          <button key={k} type="button" className={`ask-chip${k === key ? " active" : ""}`} aria-pressed={k === key} onClick={() => setKey(k)}>
-            {effortLabel(k)}
-          </button>
-        ))}
-      </div>
-      {!rows ? <p className="small">{t("records.loading")}</p> : rows.length === 0 ? <p className="small">{t("milestones.noRunsRanked")}</p> : (
+    <>
+      {!rows ? <p className="small">{t("records.loading")}</p> : rows.length === 0 ? <p className="small">{t("records.empty")}</p> : (
         <div className="records-table-wrap">
           <table className="records-table">
             <thead>
@@ -210,7 +228,7 @@ export function DistanceRanking({ keys, distanceUnit, nameOf, onOpen, refreshKey
           )}
         </div>
       )}
-    </section>
+    </>
   );
 }
 
@@ -221,7 +239,7 @@ function Progression({ rows }: { rows: EffortRow[] }) {
   const first = rows[0], last = rows[rows.length - 1];
   return (
     <div className="records-progression">
-      <strong className="small">{t("records.progression", { count: rows.length })}</strong>
+      <strong className="small">{t("records.progression")}</strong>
       <svg viewBox={`0 0 ${W} ${H}`} role="img"
         aria-label={t("records.progressionAria", { from: formatDuration(first.duration_s), to: formatDuration(last.duration_s), count: rows.length })}>
         {pts.length > 1 && <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--accent)" strokeWidth="2" />}

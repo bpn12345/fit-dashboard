@@ -35,6 +35,14 @@ pub const ANTHROPIC: SecretFile = SecretFile {
     label: "Anthropic API key",
 };
 
+/// The Renpho report source: a share link opens health reports to anyone who has it.
+pub const RENPHO_SOURCE: SecretFile = SecretFile {
+    credential_file: ".renpho-source.enc",
+    encryption_key_file: ".renpho-encryption-key",
+    context: b"FIT Dashboard Renpho source v1",
+    label: "Renpho link or folder",
+};
+
 pub fn exists(directory: &Path) -> Result<bool> {
     GARMIN.exists(directory)
 }

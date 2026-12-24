@@ -163,6 +163,18 @@ impl Database {
                 PRIMARY KEY (activity_id, effort_key)
             );
 
+            -- Renpho reports already handled. A row without a time is a file the user skipped.
+            -- test_time is the local time printed on the report.
+            CREATE TABLE IF NOT EXISTS weight_reports (
+                source_key VARCHAR PRIMARY KEY,
+                file_name VARCHAR NOT NULL,
+                test_time TIMESTAMP,
+                weight_kg DOUBLE,
+                body_fat_pct DOUBLE,
+                skeletal_muscle_kg DOUBLE,
+                imported_at TIMESTAMP DEFAULT now()
+            );
+
             -- Garmin activities whose download held no FIT file, so sync does not request them again.
             CREATE TABLE IF NOT EXISTS garmin_activities_without_fit (
                 activity_id BIGINT PRIMARY KEY,
@@ -467,8 +479,7 @@ impl Database {
         Ok(activity_id)
     }
 
-    /// Runs `f` with the connection held, for read-only query modules such as the Ask tools.
-    #[cfg(all(feature = "web", not(feature = "tauri-app")))]
+    /// Runs `f` with the connection held, for query modules such as the Ask tools and weight.
     pub fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let conn = self.conn.lock().expect("db mutex poisoned");
         f(&conn)
@@ -857,7 +868,6 @@ impl Database {
         Ok(())
     }
 
-    #[cfg(all(feature = "web", not(feature = "tauri-app")))]
     pub fn delete_setting(&self, key: &str) -> Result<()> {
         let conn = self.conn.lock().expect("db mutex poisoned");
         conn.execute("DELETE FROM settings WHERE key = ?1", params![key])?;

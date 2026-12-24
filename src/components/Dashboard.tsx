@@ -15,7 +15,7 @@ import { DateRange } from "react-day-picker";
 import { SettingsPanel } from "./SettingsPanel";
 import { AskPanel } from "./AskPanel";
 import { PersonalRecordsPanel, RunBestEfforts } from "./PersonalRecords";
-import { MilestonesPanel } from "./Milestones";
+import { WeightPanel } from "./WeightPanel";
 import { ExpandablePanel, ExpandablePanels } from "./ExpandablePanel";
 import { zoomForEffort } from "../lib/ask";
 import { api } from "../lib/api";
@@ -34,6 +34,7 @@ import {
   speedLabel,
 } from "../lib/units";
 import { useTranslation } from "../lib/i18n";
+import { parseUtcDate } from "../lib/time";
 
 type Props = { onLogout: () => Promise<void> };
 
@@ -415,13 +416,6 @@ export function Dashboard({ onLogout }: Props) {
   useEffect(() => {
     void loadSupporterStatus();
   }, []);
-
-  function parseUtcDate(input: string): Date {
-    const trimmed = input.trim();
-    const normalized = trimmed.includes("T") ? trimmed : trimmed.replace(" ", "T");
-    const hasZone = /[zZ]$|[+-]\d{2}:?\d{2}$/.test(normalized);
-    return new Date(hasZone ? normalized : `${normalized}Z`);
-  }
 
   const filtered = useMemo(() => {
     const minSec = minDurationMinutes ? Number(minDurationMinutes) * 60 : null;
@@ -1610,7 +1604,7 @@ export function Dashboard({ onLogout }: Props) {
               </div>
               <OverviewLocationMap records={overviewRecords} mapStyle={mapStyle} setMapStyle={setMapStyle} />
               <OverviewWeeklyTrend activities={filtered} distanceUnit={distanceUnit} theme={theme} />
-              <MilestonesPanel activities={activities} distanceUnit={distanceUnit} onOpen={openActivityAtEffort} />
+              <WeightPanel activities={activities} distanceUnit={distanceUnit} theme={theme} />
               <PersonalRecordsPanel activities={activities} distanceUnit={distanceUnit} onOpen={openActivityAtEffort} onOpenActivity={(a) => openActivityAtEffort(a)} />
               <OverviewActivityTable activities={filtered} distanceUnit={distanceUnit} timeFormat={timeFormat} />
             </>
