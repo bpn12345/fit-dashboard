@@ -275,6 +275,7 @@ When to use this option:
 7. **Replay**: Play the route on the map at up to 256x, or choose "30 s" to replay any run in 30 seconds. Keys: Space play/pause, ← → step, [ ] slower/faster.
 8. **Full screen**: On the Individual tab, use the button in the corner of any chart or the map. Keys: F expand the panel under the pointer or close it, Esc close, Shift + ← → previous/next panel.
 9. **Ask** (web version): Click the Ask button in the header to ask about your activities, e.g. "fastest 5k" or "km per month this year". Suggested questions work without any setup. To ask your own questions, add an Anthropic API key in **Settings → AI assistant** (or set `ANTHROPIC_API_KEY` before starting the backend). Only the question and numbers (dates, distances, times, IDs) are sent to Claude, never activity names or GPS.
+10. **Weight**: The Overview's Weight panel charts weight, body fat % and skeletal muscle from Renpho PDF reports. Paste an iCloud Drive folder link shared with "Anyone with the link" (or a folder path) and press **Sync**; only new reports are downloaded. Trends use readings taken before 11:00 and away from runs, since food, fluid and exercise shift the numbers. Reports are read on a Mac with built-in text recognition; anything unclear, and every report on other systems, is listed for you to check or type in. Apple does not document the folder-link API, so it may stop working; a folder path always works.
 
 ## Export Formats
 

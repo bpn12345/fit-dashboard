@@ -10,12 +10,14 @@ mod database;
 mod fit_parser;
 mod garmin;
 mod garmin_key;
+mod icloud;
 mod models;
 #[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod records;
 #[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod server;
 mod state;
+mod weight;
 #[cfg(feature = "tauri-app")]
 mod tauri_app;
 

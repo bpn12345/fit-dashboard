@@ -4,6 +4,7 @@ import type { Activity, OverviewStats, RecordPoint } from "../types";
 import type { AiStatus, AskAnswer, ToolOutput, Turn } from "./ask";
 import type { PersonalRecords, RankedEffort, RankingRow } from "./records";
 import type { DateBounds, Milestone } from "./milestones";
+import type { WeightReading, WeightStatus } from "./weight";
 
 type StorageInfo = {
   data_dir: string;
@@ -221,6 +222,36 @@ export const api = {
     }
     const res = await webClient.post<GarminSyncProgress>("/garmin/sync");
     return res.data;
+  },
+
+  async weightStatus(): Promise<WeightStatus> {
+    if (isTauriRuntime()) {
+      return invoke<WeightStatus>("weight_status");
+    }
+    const res = await webClient.get<WeightStatus>("/weight");
+    return res.data;
+  },
+
+  async setWeightSource(source: string | null): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke("set_weight_source", { source });
+    }
+    await webClient.put("/weight/source", { source });
+  },
+
+  async startWeightSync(): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke("start_weight_sync");
+    }
+    await webClient.post("/weight/sync");
+  },
+
+  /** Saves checked values for a report on the review list; null skips the report for good. */
+  async resolveWeightReview(key: string, reading: WeightReading | null): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke("resolve_weight_review", { key, reading });
+    }
+    await webClient.post("/weight/review", { key, reading });
   },
 
   async clearBlacklistedHashes(): Promise<ClearBlacklistSummary> {

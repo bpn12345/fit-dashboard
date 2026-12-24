@@ -21,6 +21,7 @@ use crate::{
     garmin::{GarminStatus, GarminSync, SyncProgress as GarminSyncProgress},
     models::{Credentials, RenameActivityPayload, TokenResponse, UnlockPayload},
     state::AppState,
+    weight,
 };
 
 const UNLOCK_FAILED_COUNT_KEY: &str = "auth.unlock.failed_count";
@@ -54,6 +55,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/garmin/status", get(garmin_status))
         .route("/api/garmin/api-key", put(set_garmin_key))
         .route("/api/garmin/sync", post(start_garmin_sync))
+        .route("/api/weight", get(weight_status))
+        .route("/api/weight/source", put(set_weight_source))
+        .route("/api/weight/sync", post(start_weight_sync))
+        .route("/api/weight/review", post(resolve_weight_review))
         .route("/api/storage-info", get(get_storage_info))
         .route("/api/blacklist/count", get(get_blacklisted_hash_count))
         .route("/api/blacklist/clear", post(clear_blacklisted_hashes))
@@ -1247,6 +1252,54 @@ async fn recompute_stats(State(state): State<Arc<AppState>>, headers: HeaderMap)
         .map_err(|_| json_error(500, "Recompute stopped unexpectedly."))?
         .map_err(|e| json_error(500, format!("{e:#}")))?;
     Ok(Json(serde_json::json!({ "processed": processed, "ms": started.elapsed().as_millis() as u64 })))
+}
+
+// ============================================================================
+// WEIGHT
+// ============================================================================
+
+async fn weight_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<weight::WeightStatus>, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::status(&state).map(Json).map_err(|e| json_error(500, format!("{e:#}")))
+}
+
+#[derive(Deserialize)]
+struct WeightSourcePayload {
+    /// An iCloud Drive folder link or a folder path, or null to remove the saved one.
+    source: Option<String>,
+}
+
+async fn set_weight_source(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<WeightSourcePayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::set_source(&state, payload.source.as_deref()).await.map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn start_weight_sync(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::start_sync((*state).clone()).map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct WeightReviewPayload {
+    key: String,
+    /// The checked values, or null to skip the report.
+    reading: Option<weight::Reading>,
+}
+
+async fn resolve_weight_review(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<WeightReviewPayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    weight::resolve_review(&state, &payload.key, payload.reading.as_ref()).map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ============================================================================
