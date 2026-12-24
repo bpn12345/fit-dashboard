@@ -421,5 +421,18 @@
   "weight.reason.unsupported": "Reports can only be read automatically on a Mac. Enter the values here.",
   "weight.time": "Date and time",
   "weight.skip": "Not a report",
-  "weight.requestFailed": "Something went wrong. Try again."
+  "weight.requestFailed": "Something went wrong. Try again.",
+  "squats.title": "Squats",
+  "squats.metric.weight_lb": "Weight",
+  "squats.metric.avg_lean_bottom_deg": "Lean at the bottom",
+  "squats.metric.avg_extra_lean_deg": "Extra lean coming up",
+  "squats.date": "Date",
+  "squats.load": "Weight × reps",
+  "squats.tempo": "Down / up (s)",
+  "squats.runsBefore": "Run in the {days} days before",
+  "squats.safetyArms": "Safety arms",
+  "squats.frames": "See every rep, frame by frame",
+  "squats.empty": "Enter the folder that holds squat-sessions.json to see your squat sessions here.",
+  "squats.sourceLabel": "Folder path on this computer",
+  "squats.sourceHint": "The file is read each time you open or return to this page, and is never changed."
 }

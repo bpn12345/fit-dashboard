@@ -20,6 +20,7 @@ use crate::{
     fit_parser::{is_non_activity_fit_error, parse_activity_bytes},
     garmin::{GarminStatus, GarminSync, SyncProgress as GarminSyncProgress},
     models::{Credentials, RenameActivityPayload, TokenResponse, UnlockPayload},
+    squats,
     state::AppState,
     weight,
 };
@@ -59,6 +60,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/weight/source", put(set_weight_source))
         .route("/api/weight/sync", post(start_weight_sync))
         .route("/api/weight/review", post(resolve_weight_review))
+        .route("/api/squats", get(squat_status))
+        .route("/api/squats/source", put(set_squat_source))
         .route("/api/storage-info", get(get_storage_info))
         .route("/api/blacklist/count", get(get_blacklisted_hash_count))
         .route("/api/blacklist/clear", post(clear_blacklisted_hashes))
@@ -1298,6 +1301,31 @@ async fn resolve_weight_review(
 ) -> Result<StatusCode, JsonError> {
     ask_session(&state, &headers)?;
     weight::resolve_review(&state, &payload.key, payload.reading.as_ref()).map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ============================================================================
+// SQUATS
+// ============================================================================
+
+async fn squat_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<squats::SquatStatus>, JsonError> {
+    ask_session(&state, &headers)?;
+    squats::status(&state).map(Json).map_err(|e| json_error(500, format!("{e:#}")))
+}
+
+#[derive(Deserialize)]
+struct SquatSourcePayload {
+    /// The folder that holds squat-sessions.json, or null to remove the saved one.
+    source: Option<String>,
+}
+
+async fn set_squat_source(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<SquatSourcePayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    squats::set_source(&state, payload.source.as_deref()).map_err(|e| json_error(400, format!("{e:#}")))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

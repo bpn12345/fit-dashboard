@@ -15,6 +15,7 @@ import { DateRange } from "react-day-picker";
 import { SettingsPanel } from "./SettingsPanel";
 import { AskPanel } from "./AskPanel";
 import { PersonalRecordsPanel, RunBestEfforts } from "./PersonalRecords";
+import { SquatPanel } from "./SquatPanel";
 import { WeightPanel } from "./WeightPanel";
 import { ExpandablePanel, ExpandablePanels } from "./ExpandablePanel";
 import { zoomForEffort } from "../lib/ask";
@@ -1605,6 +1606,7 @@ export function Dashboard({ onLogout }: Props) {
               <OverviewLocationMap records={overviewRecords} mapStyle={mapStyle} setMapStyle={setMapStyle} />
               <OverviewWeeklyTrend activities={filtered} distanceUnit={distanceUnit} theme={theme} />
               <WeightPanel activities={activities} distanceUnit={distanceUnit} theme={theme} />
+              <SquatPanel activities={activities} distanceUnit={distanceUnit} theme={theme} />
               <PersonalRecordsPanel activities={activities} distanceUnit={distanceUnit} onOpen={openActivityAtEffort} onOpenActivity={(a) => openActivityAtEffort(a)} />
               <OverviewActivityTable activities={filtered} distanceUnit={distanceUnit} timeFormat={timeFormat} />
             </>

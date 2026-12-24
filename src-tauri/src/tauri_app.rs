@@ -8,6 +8,7 @@ use crate::{
     fit_parser::{is_non_activity_fit_error, parse_activity_bytes},
     garmin::{GarminStatus, GarminSync, SyncProgress as GarminSyncProgress},
     models::{Activity, OverviewStats, RecordPoint, TokenResponse},
+    squats,
     state::{AppState, StorageInfo},
     weight,
 };
@@ -97,6 +98,8 @@ pub fn run(state: AppState) -> anyhow::Result<()> {
             set_weight_source,
             start_weight_sync,
             resolve_weight_review,
+            squat_status,
+            set_squat_source,
             get_storage_info,
             clear_blacklisted_hashes,
             get_blacklisted_hash_count,
@@ -760,6 +763,16 @@ async fn start_weight_sync(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 fn resolve_weight_review(state: State<'_, AppState>, key: String, reading: Option<weight::Reading>) -> Result<(), String> {
     weight::resolve_review(&state, &key, reading.as_ref()).map_err(|err| format!("{err:#}"))
+}
+
+#[tauri::command]
+fn squat_status(state: State<'_, AppState>) -> Result<squats::SquatStatus, String> {
+    squats::status(&state).map_err(|err| format!("{err:#}"))
+}
+
+#[tauri::command]
+fn set_squat_source(state: State<'_, AppState>, source: Option<String>) -> Result<(), String> {
+    squats::set_source(&state, source.as_deref()).map_err(|err| format!("{err:#}"))
 }
 
 #[tauri::command]

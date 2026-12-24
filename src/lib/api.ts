@@ -4,6 +4,7 @@ import type { Activity, OverviewStats, RecordPoint } from "../types";
 import type { AiStatus, AskAnswer, ToolOutput, Turn } from "./ask";
 import type { PersonalRecords, RankedEffort, RankingRow } from "./records";
 import type { DateBounds } from "./recordRange";
+import type { SquatStatus } from "./squats";
 import type { WeightReading, WeightStatus } from "./weight";
 
 type StorageInfo = {
@@ -252,6 +253,21 @@ export const api = {
       return invoke("resolve_weight_review", { key, reading });
     }
     await webClient.post("/weight/review", { key, reading });
+  },
+
+  async squatStatus(): Promise<SquatStatus> {
+    if (isTauriRuntime()) {
+      return invoke<SquatStatus>("squat_status");
+    }
+    const res = await webClient.get<SquatStatus>("/squats");
+    return res.data;
+  },
+
+  async setSquatSource(source: string | null): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke("set_squat_source", { source });
+    }
+    await webClient.put("/squats/source", { source });
   },
 
   async clearBlacklistedHashes(): Promise<ClearBlacklistSummary> {
