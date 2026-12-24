@@ -3408,17 +3408,21 @@ button:focus-visible {
 
 /* ── Personal records ──────────────────────────────────── */
 /* .main-content is a flex column and .panel hides overflow, so without this they shrink to a strip. */
-.records-panel, .milestones-panel, .run-efforts-panel { flex-shrink: 0; }
+.records-panel, .run-efforts-panel { flex-shrink: 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .records-table-wrap { overflow-x: auto; }
 .records-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 .records-table th { text-align: left; font-weight: 600; font-size: 0.78rem; color: var(--text-secondary); padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); }
 .records-table td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .records-table td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.records-expand { background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; padding: 0.25rem 0; min-height: 32px; }
 .records-open { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
-.records-detail td { background: var(--accent-glow); }
-.records-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); gap: 1rem; align-items: start; }
+.run-efforts.records-distances { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); margin: 0.8rem 0 1rem; }
+.records-distances .run-effort { min-width: 0; padding: 0.5rem 0.6rem; text-align: left; }
+.run-effort[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+.run-effort[aria-pressed="true"] .run-effort-label { color: var(--accent); }
+.records-best { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.records-range { width: auto; }
+.records-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; align-items: start; }
 .records-top { margin: 0.3rem 0 0; padding-left: 1.2rem; }
 .records-top li { margin: 0.15rem 0; }
 .link-btn { background: none; border: 0; padding: 0.15rem 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 2px; }
@@ -3435,40 +3439,25 @@ button:focus-visible {
 .run-effort-time { font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
 .run-effort-badge { position: absolute; top: 0.35rem; right: 0.45rem; font-size: 0.7rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 6px; background: var(--border); }
 .run-effort-badge.rank-1 { background: var(--accent); color: #fff; }
-@media (max-width: 600px) { .records-detail-grid { grid-template-columns: 1fr; } .records-table th:nth-child(3), .records-table td:nth-child(3) { display: none; } }
+@media (max-width: 600px) { .records-table th:nth-child(3), .records-table td:nth-child(3) { display: none; } }
 .records-excluded { margin: 0.6rem 0 0; color: var(--text-secondary); }
-.records-ranking { margin-top: 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
-.records-ranking h4 { margin: 0; font-size: 0.95rem; }
-.records-distance-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.records-ranking { margin-top: 1rem; padding-top: 0.6rem; border-top: 1px solid var(--border); }
+.records-ranking summary { cursor: pointer; font-size: 0.9rem; font-weight: 600; padding: 0.3rem 0; }
 .ask-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .records-sort { background: none; border: 0; padding: 0.2rem 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; white-space: nowrap; }
 .records-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .records-run-name { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-effort-badge.inline { position: static; margin-left: 0.35rem; }
+.records-detail-grid .run-effort-badge.inline { margin-left: 0; }
 @media (max-width: 600px) { .records-ranking .records-table th:nth-child(5), .records-ranking .records-table td:nth-child(5) { display: none; } }
 
-/* Best run milestones */
+/* Panel head with choices on the right, and date fields */
 .milestones-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
 .milestones-head h3 { margin: 0; }
 .milestones-range { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
-.milestones-year { width: auto; padding: 0.25rem 0.5rem; border-radius: 999px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font: inherit; font-size: 0.8rem; }
-.milestones-year.active { border-color: var(--accent); color: var(--accent); }
 .milestones-custom { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.6rem; }
 .milestones-custom label { display: flex; flex-direction: column; gap: 0.2rem; }
 .milestones-custom input { padding: 0.3rem 0.45rem; border-radius: 6px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); font: inherit; }
-.milestones-span { margin: 0.6rem 0 0.4rem; color: var(--text-secondary); }
-.milestone-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; }
-.milestone-card { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.75rem 0.85rem; border-radius: 10px; border: 1px solid var(--border); background: var(--stat-bg); min-height: 8.5rem; }
-.milestone-card.selected { border-color: var(--border-accent); box-shadow: 0 0 0 2px var(--accent-glow); }
-.milestone-name { align-self: flex-start; padding: 0; border: none; background: none; color: var(--text-secondary); font: inherit; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer; }
-.milestone-name[aria-pressed="true"] { color: var(--accent); }
-.milestone-time { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.milestone-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; color: var(--text-secondary); }
-.milestone-meta .run-effort-badge.inline { margin-left: 0; }
-.milestone-empty { color: var(--text-muted); margin: auto 0; }
-.milestone-card .records-open { align-self: flex-start; margin-top: auto; }
-@media (max-width: 1100px) { .milestone-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .milestone-cards { grid-template-columns: 1fr; } }
 
 /* Weight */
 .weight-panel { flex-shrink: 0; }

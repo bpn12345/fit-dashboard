@@ -76,7 +76,6 @@ pub fn app(state: AppState) -> Router {
         .route("/api/stats/recompute", post(recompute_stats))
         .route("/api/personal-records", get(personal_records))
         .route("/api/personal-records/{key}", get(distance_ranking))
-        .route("/api/milestones", get(milestones))
         .route("/api/activities/{id}/efforts", get(activity_efforts))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(
@@ -1327,27 +1326,14 @@ impl RecordsSportQuery {
     }
 }
 
-async fn milestones(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    Query(q): Query<RecordsSportQuery>,
-) -> Result<Json<Vec<records::Milestone>>, StatusCode> {
-    ensure_session(&state, &headers)?;
-    let range = q.range()?;
-    records::milestones(&state.db, &q.sport(), range).map(Json).map_err(|e| {
-        tracing::warn!(error = %e, "milestones failed");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })
-}
-
 async fn personal_records(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     Query(q): Query<RecordsSportQuery>,
 ) -> Result<Json<records::PersonalRecords>, StatusCode> {
     ensure_session(&state, &headers)?;
-    let sport = q.sport.unwrap_or_else(|| "running".to_string());
-    records::personal_records(&state.db, &sport).map(Json).map_err(|e| {
+    let range = q.range()?;
+    records::personal_records(&state.db, &q.sport(), range).map(Json).map_err(|e| {
         tracing::warn!(error = %e, "personal records failed");
         StatusCode::INTERNAL_SERVER_ERROR
     })

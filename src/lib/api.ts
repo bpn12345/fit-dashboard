@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Activity, OverviewStats, RecordPoint } from "../types";
 import type { AiStatus, AskAnswer, ToolOutput, Turn } from "./ask";
 import type { PersonalRecords, RankedEffort, RankingRow } from "./records";
-import type { DateBounds, Milestone } from "./milestones";
+import type { DateBounds } from "./recordRange";
 import type { WeightReading, WeightStatus } from "./weight";
 
 type StorageInfo = {
@@ -360,22 +360,15 @@ export const api = {
     await webClient.put("/ai/key", { api_key: apiKey });
   },
 
-  async personalRecords(sport = "running"): Promise<PersonalRecords> {
+  async personalRecords(sport = "running", bounds: DateBounds = {}): Promise<PersonalRecords> {
     if (isTauriRuntime()) return { distances: [], excluded: [] };
-    const res = await webClient.get("/personal-records", { params: { sport } });
+    const res = await webClient.get("/personal-records", { params: { sport, ...bounds } });
     return res.data;
   },
 
   async distanceRanking(key: string, sport = "running", bounds: DateBounds = {}): Promise<RankingRow[]> {
     if (isTauriRuntime()) return [];
     const res = await webClient.get(`/personal-records/${encodeURIComponent(key)}`, { params: { sport, ...bounds } });
-    return res.data;
-  },
-
-  /** Best 5k, mile, 10k and 10 miles in a date range, each with its all-time best. */
-  async milestones(sport = "running", bounds: DateBounds = {}): Promise<Milestone[]> {
-    if (isTauriRuntime()) return [];
-    const res = await webClient.get("/milestones", { params: { sport, ...bounds } });
     return res.data;
   },
 

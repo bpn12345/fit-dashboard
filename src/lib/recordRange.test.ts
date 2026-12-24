@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deltaToPr, parseStoredRange, rangeFor, yearsWithRuns } from "./milestones";
+import { deltaToPr, parseStoredRange, rangeFor, yearsWithRuns } from "./recordRange";
 
 const day = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
