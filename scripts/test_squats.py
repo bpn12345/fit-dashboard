@@ -74,6 +74,32 @@ class SquatsTest(unittest.TestCase):
         self.assertEqual([p.name for p in video.parent.iterdir()], ["a.MOV"])
         self.assertEqual(video.read_bytes(), b"abc")
 
+    def pull_ups(self, reps=3):
+        folder = self.local / "pull-up"
+        (folder / "frames").mkdir(parents=True, exist_ok=True)
+        (folder / "frames/1.jpg").write_bytes(b"x")
+        session = {"id": "p", "recorded_at": "2026-01-03T09:00:00-06:00", "clip": "c", "reps": 3, "set_s": 9, "avg_up_s": 1.0,
+                   "avg_down_s": 2.0, "avg_elbow_bottom_deg": 160.0, "verdict": "Even", "fix": "Slower", "good": "Not for the file"}
+        rows = [{"session": "p", "rep": n, "up_s": float(n), "down_s": n * 2.0, "frames": "frames/1.jpg"} for n in range(1, reps + 1)]
+        for name, value in [("sessions", [session]), ("reps", rows), ("plan", [])]:
+            (folder / f"{name}.json").write_text(json.dumps({"rows": value}))
+
+    def test_build_pull_ups_writes_only_what_the_panel_needs(self):
+        self.pull_ups()
+        self.run_quiet(squats.build_pull_ups)
+        file = json.loads((self.local / "pull-up-sessions.json").read_text())
+        self.assertEqual(file["schema"], "pull-up-sessions/1")
+        self.assertEqual(set(file["sessions"][0]), set(squats.PULL_UP_FIELDS))
+        # Three reps: the middle one counts in the second half.
+        self.assertIn("| 1.0 / 2.5 s | 2.0 / 5.0 s |", (self.local / "pull-up/pull-up-log.md").read_text())
+        self.assertFalse((self.local / "squat-sessions.json").exists())
+
+    def test_build_pull_ups_rejects_a_missing_rep(self):
+        self.pull_ups(reps=2)
+        with self.assertRaises(SystemExit):
+            squats.build_pull_ups()
+        self.assertFalse((self.local / "pull-up-sessions.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
