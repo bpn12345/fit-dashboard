@@ -66,7 +66,7 @@ export function deltaToPr(
 ): number | null {
   if (!best || !pr) return null;
   if (best.activity_id === pr.activity_id) return 0;
-  return Math.max(0, Math.round(best.duration_s - pr.duration_s));
+  return Math.max(0, Math.round(best.duration_s) - Math.round(pr.duration_s));
 }
 
 const SIMPLE = new Set(["all", "ytd", "12m", "6m", "90d", "30d"]);
