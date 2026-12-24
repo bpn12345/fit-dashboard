@@ -434,5 +434,14 @@
   "squats.frames": "See every rep, frame by frame",
   "squats.empty": "Enter the folder that holds squat-sessions.json to see your squat sessions here.",
   "squats.sourceLabel": "Folder path on this computer",
-  "squats.sourceHint": "The file is read each time you open or return to this page, and is never changed."
+  "squats.sourceHint": "The file is read each time you open or return to this page, and is never changed.",
+  "squats.workOn": "Work on:",
+  "pullUps.title": "Pull-ups",
+  "pullUps.count": "{count} reps",
+  "pullUps.metric.reps": "Reps",
+  "pullUps.metric.avg_down_s": "Time lowering",
+  "pullUps.metric.avg_elbow_bottom_deg": "Elbow at the bottom",
+  "pullUps.tempo": "Down / up (s)",
+  "pullUps.setTime": "Set time",
+  "pullUps.empty": "Enter the folder that holds pull-up-sessions.json to see your pull-up sessions here."
 }

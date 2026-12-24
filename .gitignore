@@ -48,3 +48,4 @@ desktop.ini
 # Personal data read by the dashboard; never commit it
 local/
 squat-sessions.json
+pull-up-sessions.json

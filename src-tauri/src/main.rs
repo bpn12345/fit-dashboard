@@ -12,10 +12,12 @@ mod garmin;
 mod garmin_key;
 mod icloud;
 mod models;
+mod pull_ups;
 #[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod records;
 #[cfg(all(feature = "web", not(feature = "tauri-app")))]
 mod server;
+mod sessions_file;
 mod squats;
 mod state;
 mod weight;

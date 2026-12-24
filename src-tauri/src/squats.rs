@@ -1,32 +1,18 @@
-//! Squat sessions from a `squat-sessions.json` file on this computer. The file is written by the
-//! squat video review and is the only copy: it is read on every request and nothing is stored
-//! here, so the dashboard cannot drift from it.
+//! Squat sessions from `squat-sessions.json`; see `sessions_file` for how it is read.
 
-use std::path::{Path, PathBuf};
-
-use anyhow::{ensure, Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::state::AppState;
+use crate::{
+    sessions_file::{self, SessionsStatus},
+    state::AppState,
+};
 
 const FILE_NAME: &str = "squat-sessions.json";
 const SCHEMA: &str = "squat-sessions/1";
-const SOURCE: &str = "squats.source";
-const MAX_FILE_BYTES: u64 = 5 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SquatFile {
-    schema: String,
-    /// When the review last wrote the file, RFC 3339.
-    generated_at: String,
-    /// Page with the frames of every rep.
-    #[serde(default)]
-    tracker_url: Option<String>,
-    sessions: Vec<Session>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Session {
+pub struct Session {
     id: String,
     /// Local time with its offset, `YYYY-MM-DDTHH:MM:SS-06:00`.
     recorded_at: String,
@@ -46,67 +32,34 @@ struct Session {
     avg_extra_lean_deg: Option<f64>,
 }
 
-#[derive(Serialize)]
-pub struct SquatStatus {
-    /// Name of the saved folder; None until one is set.
-    source: Option<String>,
-    data: Option<SquatFile>,
-    /// Why a saved file could not be read.
-    error: Option<String>,
-}
+impl sessions_file::Session for Session {
+    const FILE_NAME: &'static str = FILE_NAME;
+    const SCHEMA: &'static str = SCHEMA;
+    const SOURCE: &'static str = "squats.source";
 
-/// The file at a folder or file path typed by the user.
-fn file_path(value: &str) -> Result<PathBuf> {
-    let value = value.trim();
-    let path = match value.strip_prefix("~/") {
-        Some(rest) => dirs::home_dir().context("Could not find your home folder")?.join(rest),
-        None => PathBuf::from(value),
-    };
-    ensure!(path.is_absolute(), "Enter the full folder path, starting with /");
-    Ok(if path.file_name().is_some_and(|n| n == FILE_NAME) { path } else { path.join(FILE_NAME) })
-}
-
-fn read(path: &Path) -> Result<SquatFile> {
-    let size = std::fs::metadata(path).with_context(|| format!("{FILE_NAME} was not found in that folder"))?.len();
-    ensure!(size <= MAX_FILE_BYTES, "{FILE_NAME} is too large");
-    let text = std::fs::read_to_string(path).with_context(|| format!("Could not read {FILE_NAME}"))?;
-    let mut file: SquatFile = serde_json::from_str(&text).with_context(|| format!("{FILE_NAME} is not in the expected format"))?;
-    ensure!(file.schema == SCHEMA, "{FILE_NAME} has an unknown version ({})", file.schema);
-    for session in &file.sessions {
-        chrono::DateTime::parse_from_rfc3339(&session.recorded_at)
-            .with_context(|| format!("{FILE_NAME}: session {} has an invalid time", session.id))?;
+    fn id(&self) -> &str {
+        &self.id
     }
-    file.sessions.sort_by_key(|s| chrono::DateTime::parse_from_rfc3339(&s.recorded_at).ok());
-    Ok(file)
+
+    fn recorded_at(&self) -> &str {
+        &self.recorded_at
+    }
 }
 
-/// Saves the folder after checking its file can be read; None removes it.
+pub type SquatStatus = SessionsStatus<Session>;
+
 pub fn set_source(app: &AppState, value: Option<&str>) -> Result<()> {
-    match value.map(str::trim).filter(|v| !v.is_empty()) {
-        Some(value) => {
-            let path = file_path(value)?;
-            read(&path)?;
-            app.db.set_setting(SOURCE, &path.to_string_lossy())
-        }
-        None => app.db.delete_setting(SOURCE),
-    }
+    sessions_file::set_source::<Session>(app, value)
 }
 
 pub fn status(app: &AppState) -> Result<SquatStatus> {
-    let Some(source) = app.db.get_setting(SOURCE)? else {
-        return Ok(SquatStatus { source: None, data: None, error: None });
-    };
-    let path = PathBuf::from(source);
-    let folder = path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
-    let (data, error) = match read(&path) {
-        Ok(data) => (Some(data), None),
-        Err(error) => (None, Some(format!("{error:#}"))),
-    };
-    Ok(SquatStatus { source: Some(folder), data, error })
+    sessions_file::status(app)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
     use crate::{database::Database, state::StorageInfo};
 
