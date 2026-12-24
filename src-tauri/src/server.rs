@@ -20,6 +20,7 @@ use crate::{
     fit_parser::{is_non_activity_fit_error, parse_activity_bytes},
     garmin::{GarminStatus, GarminSync, SyncProgress as GarminSyncProgress},
     models::{Credentials, RenameActivityPayload, TokenResponse, UnlockPayload},
+    pull_ups,
     squats,
     state::AppState,
     weight,
@@ -62,6 +63,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/weight/review", post(resolve_weight_review))
         .route("/api/squats", get(squat_status))
         .route("/api/squats/source", put(set_squat_source))
+        .route("/api/pull-ups", get(pull_up_status))
+        .route("/api/pull-ups/source", put(set_pull_up_source))
         .route("/api/storage-info", get(get_storage_info))
         .route("/api/blacklist/count", get(get_blacklisted_hash_count))
         .route("/api/blacklist/clear", post(clear_blacklisted_hashes))
@@ -1305,7 +1308,7 @@ async fn resolve_weight_review(
 }
 
 // ============================================================================
-// SQUATS
+// SQUATS AND PULL-UPS
 // ============================================================================
 
 async fn squat_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<squats::SquatStatus>, JsonError> {
@@ -1314,18 +1317,33 @@ async fn squat_status(State(state): State<Arc<AppState>>, headers: HeaderMap) ->
 }
 
 #[derive(Deserialize)]
-struct SquatSourcePayload {
-    /// The folder that holds squat-sessions.json, or null to remove the saved one.
+struct SessionsSourcePayload {
+    /// The folder that holds the sessions file, or null to remove the saved one.
     source: Option<String>,
 }
 
 async fn set_squat_source(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(payload): Json<SquatSourcePayload>,
+    Json(payload): Json<SessionsSourcePayload>,
 ) -> Result<StatusCode, JsonError> {
     ask_session(&state, &headers)?;
     squats::set_source(&state, payload.source.as_deref()).map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn pull_up_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<pull_ups::PullUpStatus>, JsonError> {
+    ask_session(&state, &headers)?;
+    pull_ups::status(&state).map(Json).map_err(|e| json_error(500, format!("{e:#}")))
+}
+
+async fn set_pull_up_source(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<SessionsSourcePayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    pull_ups::set_source(&state, payload.source.as_deref()).map_err(|e| json_error(400, format!("{e:#}")))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

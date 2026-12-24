@@ -3471,7 +3471,7 @@ button:focus-visible {
 .weight-review-row p { margin: 0; overflow-wrap: anywhere; }
 .weight-review-row .garmin-actions { margin-top: 0.6rem; }
 
-/* Squats */
+/* Squats and pull-ups */
 .squat-panel { flex-shrink: 0; }
 .squat-verdict { margin: 0 0 0.4rem; }
 .squat-table th:last-child, .squat-table td:last-child { min-width: 9rem; }

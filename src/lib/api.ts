@@ -4,6 +4,7 @@ import type { Activity, OverviewStats, RecordPoint } from "../types";
 import type { AiStatus, AskAnswer, ToolOutput, Turn } from "./ask";
 import type { PersonalRecords, RankedEffort, RankingRow } from "./records";
 import type { DateBounds } from "./recordRange";
+import type { PullUpStatus } from "./pullUps";
 import type { SquatStatus } from "./squats";
 import type { WeightReading, WeightStatus } from "./weight";
 
@@ -268,6 +269,21 @@ export const api = {
       return invoke("set_squat_source", { source });
     }
     await webClient.put("/squats/source", { source });
+  },
+
+  async pullUpStatus(): Promise<PullUpStatus> {
+    if (isTauriRuntime()) {
+      return invoke<PullUpStatus>("pull_up_status");
+    }
+    const res = await webClient.get<PullUpStatus>("/pull-ups");
+    return res.data;
+  },
+
+  async setPullUpSource(source: string | null): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke("set_pull_up_source", { source });
+    }
+    await webClient.put("/pull-ups/source", { source });
   },
 
   async clearBlacklistedHashes(): Promise<ClearBlacklistSummary> {
