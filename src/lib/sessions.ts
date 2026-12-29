@@ -1,16 +1,20 @@
 import type { Activity } from "../types";
 import { parseUtcDate } from "./time";
 
-/** What every reviewed training session has, whatever the exercise. */
-export type ReviewedSession = {
+/** What every logged set has, whatever the exercise. */
+export type LoggedSession = {
   id: string;
   /** Local time with its offset. */
   recorded_at: string;
-  /** Empty when a squat session was logged without a video. */
+  /** Empty when it was logged without a video. */
   clip: string;
   reps: number;
   verdict: string | null;
   fix: string | null;
+};
+
+/** A session whose tempo a video review can measure. */
+export type ReviewedSession = LoggedSession & {
   avg_down_s: number | null;
   avg_up_s: number | null;
 };
@@ -21,12 +25,23 @@ export type SessionsStatus<T> = {
   error: string | null;
 };
 
+/** The highest value of each day, so a day's lighter sets do not read as a step back. */
+export function bestPerDay<T extends LoggedSession>(sessions: T[], value: (session: T) => number | null): { day: string; value: number | null }[] {
+  const best = new Map<string, number | null>();
+  for (const s of sessions) {
+    const [day, now] = [sessionDay(s), value(s)];
+    const before = best.get(day) ?? null;
+    best.set(day, before === null || (now !== null && now > before) ? now : before);
+  }
+  return [...best].map(([day, value]) => ({ day, value }));
+}
+
 /** Running this close before a session may show in it. */
 export const RUN_DAYS = 3;
 
 const DAY = 24 * 3_600_000;
 
-export const sessionDay = (session: ReviewedSession) => session.recorded_at.slice(0, 10);
+export const sessionDay = (session: LoggedSession) => session.recorded_at.slice(0, 10);
 
 export const formatDegrees = (v: number | null) => (v === null ? "–" : `${v.toFixed(0)}°`);
 

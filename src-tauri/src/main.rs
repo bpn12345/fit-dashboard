@@ -20,6 +20,7 @@ mod server;
 mod sessions_file;
 mod squats;
 mod state;
+mod strength;
 mod weight;
 #[cfg(feature = "tauri-app")]
 mod tauri_app;

@@ -6,6 +6,7 @@ import type { PersonalRecords, RankedEffort, RankingRow } from "./records";
 import type { DateBounds } from "./recordRange";
 import type { PullUpStatus } from "./pullUps";
 import type { SquatStatus } from "./squats";
+import type { StrengthStatus } from "./strength";
 import type { WeightReading, WeightStatus } from "./weight";
 
 type StorageInfo = {
@@ -284,6 +285,21 @@ export const api = {
       return invoke("set_pull_up_source", { source });
     }
     await webClient.put("/pull-ups/source", { source });
+  },
+
+  async strengthStatus(): Promise<StrengthStatus> {
+    if (isTauriRuntime()) {
+      return invoke<StrengthStatus>("strength_status");
+    }
+    const res = await webClient.get<StrengthStatus>("/strength");
+    return res.data;
+  },
+
+  async setStrengthSource(source: string | null): Promise<void> {
+    if (isTauriRuntime()) {
+      return invoke("set_strength_source", { source });
+    }
+    await webClient.put("/strength/source", { source });
   },
 
   async clearBlacklistedHashes(): Promise<ClearBlacklistSummary> {
