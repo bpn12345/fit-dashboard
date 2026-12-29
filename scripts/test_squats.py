@@ -66,7 +66,7 @@ class SquatsTest(unittest.TestCase):
         self.assertIn("| 2026-01-04 | 110 lb | 8 | No video |", summary)
         self.assertNotIn("Private note", summary)
 
-        for bad in ({"reps": "8"}, {"reps": 0}, {"weight_lb": None}, {"clip": "v"}):
+        for bad in ({"reps": "8"}, {"reps": 0}, {"weight_lb": None}, {"weight_lb": 0}, {"clip": "v"}):
             self.save("sessions", [self.session, logged | bad])
             with self.assertRaises(SystemExit):
                 squats.build()
@@ -120,6 +120,59 @@ class SquatsTest(unittest.TestCase):
         # Three reps: the middle one counts in the second half.
         self.assertIn("| 1.0 / 2.5 s | 2.0 / 5.0 s |", (self.local / "pull-up/pull-up-log.md").read_text())
         self.assertFalse((self.local / "squat-sessions.json").exists())
+
+    def dashboard(self, name):
+        return json.loads((self.local / f"{name}-sessions.json").read_text())["sessions"]
+
+    def test_log_puts_each_exercise_in_its_own_place(self):
+        self.pull_ups()
+        self.run_quiet(squats.log_set, "Squats", 205.0, 5, "2026-01-05 18:00", "Felt easy")
+        self.run_quiet(squats.log_set, "back squat", 205.0, 4, "2026-01-05 18:05")
+        self.run_quiet(squats.log_set, "pull-ups", 25.0, 8, "2026-01-05 18:10", "Hard")
+        self.run_quiet(squats.log_set, "DL", 227.5, 5, "2026-01-05 18:20")
+        self.run_quiet(squats.log_set, "deadlifts", 225.0, 5, "2026-01-05 18:25")
+        self.assertEqual([(s["id"], s["weight_lb"]) for s in self.dashboard("squat")], [("a", 100), ("2026-01-05", 205), ("2026-01-05-set2", 205)])
+        self.assertEqual(self.dashboard("pull-up")[-1]["verdict"], "25 lb added. Hard")
+        self.assertIn("| No video | 8 | – s |", (self.local / "pull-up/pull-up-log.md").read_text())
+        self.assertEqual([(s["id"], s["exercise"], s["weight_lb"]) for s in self.dashboard("strength")],
+                         [("2026-01-05-deadlift", "Deadlift", 227.5), ("2026-01-05-deadlift-set2", "Deadlift", 225)])
+        self.assertIsNotNone(squats.datetime.fromisoformat(self.dashboard("strength")[0]["recorded_at"]).tzinfo)
+
+    def test_log_refuses_mistakes_and_changes_nothing(self):
+        self.run_quiet(squats.build)
+        files = {p: p.read_text() for p in self.local.rglob("*.json")}
+        for bad in [("dedlift", 225.0, 5), ("deadlift", 5.0, 225), ("deadlift", float("nan"), 5), ("deadlift", -5.0, 5), ("squat", 0.0, 5),
+                    ("deadlift", 225.0, 5, "2999-01-01 10:00")]:
+            with self.assertRaises(SystemExit):
+                self.run_quiet(squats.log_set, *bad)
+        self.assertEqual(files, {p: p.read_text() for p in self.local.rglob("*.json")})
+        self.run_quiet(squats.log_set, "Face pull", 40.0, 12, None, None, True)
+        self.run_quiet(squats.log_set, "face pulls", 40.0, 12)
+        self.assertEqual({s["exercise"] for s in self.dashboard("strength")}, {"Face pull"})
+
+    def test_undo_removes_only_the_last_logged_set(self):
+        self.run_quiet(squats.log_set, "deadlift", 225.0, 5)
+        self.run_quiet(squats.log_set, "squat", 205.0, 5, "2026-01-05 18:00")
+        self.run_quiet(squats.undo)
+        self.assertEqual(len(self.dashboard("strength")), 1)
+        self.assertEqual([s["id"] for s in self.dashboard("squat")], ["a"])
+        self.run_quiet(squats.undo)
+        self.assertEqual(self.dashboard("strength"), [])
+        with self.assertRaises(SystemExit):
+            squats.undo()
+        self.assertEqual([s["id"] for s in self.dashboard("squat")], ["a"], "a reviewed session is never undone")
+
+    def test_fetch_uses_the_saved_link(self):
+        address = "https://www.icloud.com/iclouddrive/abc#Lifts"
+        self.run_quiet(squats.link, "deadlift", address)
+        self.run_quiet(squats.link, "squat", address)
+        with mock.patch.object(squats, "fetch") as fetch:
+            squats.fetch_saved("DL")
+            squats.fetch_saved("squats")
+        self.assertEqual(fetch.call_args_list, [mock.call(address, "strength/deadlift"), mock.call(address, "squat")])
+        for call in (lambda: squats.link("squat", "https://example.com/x"), lambda: squats.fetch_saved("pull-up")):
+            with self.assertRaises(SystemExit):
+                call()
 
     def test_build_pull_ups_rejects_a_missing_rep(self):
         self.pull_ups(reps=2)
