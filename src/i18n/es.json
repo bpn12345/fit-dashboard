@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Ruta de la carpeta en este ordenador",
   "squats.sourceHint": "El archivo se lee cada vez que abres esta página o vuelves a ella, y nunca se modifica.",
   "squats.workOn": "A mejorar:",
+  "squats.noVideo": "sin vídeo",
   "pullUps.title": "Dominadas",
   "pullUps.count": "{count} reps",
   "pullUps.metric.reps": "Repeticiones",

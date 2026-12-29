@@ -436,6 +436,7 @@
   "squats.sourceLabel": "Folder path on this computer",
   "squats.sourceHint": "The file is read each time you open or return to this page, and is never changed.",
   "squats.workOn": "Work on:",
+  "squats.noVideo": "no video",
   "pullUps.title": "Pull-ups",
   "pullUps.count": "{count} reps",
   "pullUps.metric.reps": "Reps",

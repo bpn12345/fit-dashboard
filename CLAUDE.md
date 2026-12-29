@@ -18,4 +18,6 @@ These rules override the `squat-form-review` skill on where things are saved. Ev
 4. Run `python3 scripts/squats.py build`. It checks the data, then writes `squat-log.md` and the dashboard's `local/squat-sessions.json`. Never edit those two by hand.
 5. Do not publish or update anything on claude.ai unless asked in that conversation. Then publish only the output of `python3 scripts/squats.py summary`: no images, videos, rep data or coaching notes.
 
+A video is optional for squats. When the user gives only numbers, ask for any of date, start time, weight or reps they left out, then add one row to `sessions.json`: `id`, `label`, `time`, `recorded_at`, `clip` as `""`, `weight_lb`, `weight_status` "Confirmed" and `reps`, with their note, if any, as `verdict`. Leave form fields out and never guess them, add nothing to `reps.json`, then build. If a video of that session comes later, review it into the same row instead of adding a second one.
+
 Pull-up reviews work the same way in `local/pull-up/`, with `squats.py fetch-pull-ups <link>` and `squats.py build-pull-ups`, which writes `pull-up-log.md` and `local/pull-up-sessions.json`. There is no summary command, so ask before publishing anything. A second set on the same day gets an id like `2026-01-31-set2`. The tracking code is in `local/pull-up/method/`; reuse it so numbers stay comparable.

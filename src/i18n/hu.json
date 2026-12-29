@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Mappa elérési útja ezen a számítógépen",
   "squats.sourceHint": "A fájlt az oldal minden megnyitásakor vagy visszatéréskor beolvassuk, és soha nem módosítjuk.",
   "squats.workOn": "Ezen dolgozz:",
+  "squats.noVideo": "nincs videó",
   "pullUps.title": "Húzódzkodás",
   "pullUps.count": "{count} ismétlés",
   "pullUps.metric.reps": "Ismétlések",

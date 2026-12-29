@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Bu bilgisayardaki klasör yolu",
   "squats.sourceHint": "Dosya bu sayfayı her açtığında veya geri döndüğünde okunur ve asla değiştirilmez.",
   "squats.workOn": "Geliştir:",
+  "squats.noVideo": "video yok",
   "pullUps.title": "Barfiks",
   "pullUps.count": "{count} tekrar",
   "pullUps.metric.reps": "Tekrar",

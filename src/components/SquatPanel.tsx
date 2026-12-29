@@ -7,7 +7,7 @@ import { massLabel } from "../lib/weight";
 import type { Activity } from "../types";
 import { SessionsPanel } from "./SessionsPanel";
 
-/** Squat sessions from the video reviews, beside the running done just before each one. */
+/** Squat sessions, from video reviews or logged without one, beside the running done just before each one. */
 export function SquatPanel({ activities, distanceUnit, theme }: {
   activities: Activity[];
   distanceUnit: DistanceUnit;
@@ -15,7 +15,7 @@ export function SquatPanel({ activities, distanceUnit, theme }: {
 }) {
   const { t } = useTranslation();
   const mass = massLabel(distanceUnit);
-  const loadText = (s: SquatSession) => `${Math.round(metricValue(s, "weight_lb", distanceUnit) ?? 0)} ${mass} × ${s.reps}`;
+  const loadText = (s: SquatSession) => `${Math.round(metricValue(s, "weight_lb", distanceUnit) ?? 0)} ${mass} × ${s.reps}${s.clip ? "" : ` (${t("squats.noVideo")})`}`;
 
   return (
     <SessionsPanel<SquatSession>

@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Percorso della cartella su questo computer",
   "squats.sourceHint": "Il file viene letto ogni volta che apri questa pagina o ci torni, e non viene mai modificato.",
   "squats.workOn": "Da migliorare:",
+  "squats.noVideo": "senza video",
   "pullUps.title": "Trazioni",
   "pullUps.count": "{count} rip.",
   "pullUps.metric.reps": "Ripetizioni",

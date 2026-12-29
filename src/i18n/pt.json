@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Caminho da pasta neste computador",
   "squats.sourceHint": "O arquivo é lido sempre que você abre esta página ou volta a ela, e nunca é alterado.",
   "squats.workOn": "A melhorar:",
+  "squats.noVideo": "sem vídeo",
   "pullUps.title": "Barra fixa",
   "pullUps.count": "{count} reps",
   "pullUps.metric.reps": "Repetições",

@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Chemin du dossier sur cet ordinateur",
   "squats.sourceHint": "Le fichier est lu à chaque ouverture ou retour sur cette page, et n’est jamais modifié.",
   "squats.workOn": "À travailler :",
+  "squats.noVideo": "sans vidéo",
   "pullUps.title": "Tractions",
   "pullUps.count": "{count} reps",
   "pullUps.metric.reps": "Répétitions",

@@ -52,6 +52,33 @@ class SquatsTest(unittest.TestCase):
             (self.local / f"squat/{name}.json").write_text(good)
         self.assertEqual(before, (self.local / "squat-sessions.json").read_text())
 
+    def test_a_session_without_a_video_can_be_logged_and_reviewed_later(self):
+        logged = {"id": "b", "recorded_at": "2026-01-04T18:00:00-06:00", "clip": "", "weight_lb": 110,
+                  "weight_status": "Confirmed", "reps": 8, "verdict": "Private note"}
+        self.save("sessions", [self.session, logged])
+        self.run_quiet(squats.build)
+        row = json.loads((self.local / "squat-sessions.json").read_text())["sessions"][1]
+        self.assertEqual((row["clip"], row["reps"], row["rep_data"]), ("", 8, []))
+        log = (self.local / "squat/squat-log.md").read_text()
+        self.assertIn("| 2026-01-04 | No video | 110 lb (confirmed) | – | 8 | – | – | – |", log)
+        self.assertNotIn("None", log)
+        summary = self.run_quiet(squats.summary)
+        self.assertIn("| 2026-01-04 | 110 lb | 8 | No video |", summary)
+        self.assertNotIn("Private note", summary)
+
+        for bad in ({"reps": "8"}, {"reps": 0}, {"weight_lb": None}, {"clip": "v"}):
+            self.save("sessions", [self.session, logged | bad])
+            with self.assertRaises(SystemExit):
+                squats.build()
+
+        self.save("sessions", [self.session, logged | {"clip": "v", "reps": 1}])
+        self.save("reps", [{"session": i, "rep": 1, "down_s": 1.5, "frames": "frames/1.jpg"} for i in "ab"])
+        self.run_quiet(squats.build)
+        self.assertEqual(len(json.loads((self.local / "squat-sessions.json").read_text())["sessions"][1]["rep_data"]), 1)
+        self.save("sessions", [self.session, logged | {"reps": 1}])
+        with self.assertRaises(SystemExit):
+            squats.build()
+
     def test_summary_holds_only_date_weight_reps_and_verdict(self):
         text = self.run_quiet(squats.summary)
         self.assertIn("| 2026-01-02 | 100 lb | 1 | Steady |", text)

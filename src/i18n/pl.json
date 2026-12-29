@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Ścieżka folderu na tym komputerze",
   "squats.sourceHint": "Plik jest odczytywany przy każdym otwarciu tej strony lub powrocie do niej i nigdy nie jest zmieniany.",
   "squats.workOn": "Do poprawy:",
+  "squats.noVideo": "bez filmu",
   "pullUps.title": "Podciąganie",
   "pullUps.count": "{count} powt.",
   "pullUps.metric.reps": "Powtórzenia",

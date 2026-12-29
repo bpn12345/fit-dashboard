@@ -6,6 +6,7 @@ export type ReviewedSession = {
   id: string;
   /** Local time with its offset. */
   recorded_at: string;
+  /** Empty when a squat session was logged without a video. */
   clip: string;
   reps: number;
   verdict: string | null;

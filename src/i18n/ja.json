@@ -359,6 +359,7 @@
   "squats.sourceLabel": "このコンピューター上のフォルダーのパス",
   "squats.sourceHint": "ファイルはこのページを開くたび、または戻るたびに読み込まれ、変更されることはありません。",
   "squats.workOn": "改善点：",
+  "squats.noVideo": "動画なし",
   "pullUps.title": "懸垂",
   "pullUps.count": "{count}回",
   "pullUps.metric.reps": "回数",

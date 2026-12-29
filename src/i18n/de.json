@@ -359,6 +359,7 @@
   "squats.sourceLabel": "Ordnerpfad auf diesem Computer",
   "squats.sourceHint": "Die Datei wird bei jedem Öffnen oder Zurückkehren auf diese Seite gelesen und nie geändert.",
   "squats.workOn": "Daran arbeiten:",
+  "squats.noVideo": "kein Video",
   "pullUps.title": "Klimmzüge",
   "pullUps.count": "{count} Wdh.",
   "pullUps.metric.reps": "Wiederholungen",
