@@ -23,6 +23,7 @@ use crate::{
     pull_ups,
     squats,
     state::AppState,
+    strength,
     weight,
 };
 
@@ -65,6 +66,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/squats/source", put(set_squat_source))
         .route("/api/pull-ups", get(pull_up_status))
         .route("/api/pull-ups/source", put(set_pull_up_source))
+        .route("/api/strength", get(strength_status))
+        .route("/api/strength/source", put(set_strength_source))
         .route("/api/storage-info", get(get_storage_info))
         .route("/api/blacklist/count", get(get_blacklisted_hash_count))
         .route("/api/blacklist/clear", post(clear_blacklisted_hashes))
@@ -1308,7 +1311,7 @@ async fn resolve_weight_review(
 }
 
 // ============================================================================
-// SQUATS AND PULL-UPS
+// SQUATS, PULL-UPS AND STRENGTH
 // ============================================================================
 
 async fn squat_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<squats::SquatStatus>, JsonError> {
@@ -1344,6 +1347,21 @@ async fn set_pull_up_source(
 ) -> Result<StatusCode, JsonError> {
     ask_session(&state, &headers)?;
     pull_ups::set_source(&state, payload.source.as_deref()).map_err(|e| json_error(400, format!("{e:#}")))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn strength_status(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Result<Json<strength::StrengthStatus>, JsonError> {
+    ask_session(&state, &headers)?;
+    strength::status(&state).map(Json).map_err(|e| json_error(500, format!("{e:#}")))
+}
+
+async fn set_strength_source(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<SessionsSourcePayload>,
+) -> Result<StatusCode, JsonError> {
+    ask_session(&state, &headers)?;
+    strength::set_source(&state, payload.source.as_deref()).map_err(|e| json_error(400, format!("{e:#}")))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,15 +1,20 @@
 import type { Activity } from "../types";
 import { parseUtcDate } from "./time";
 
-/** What every reviewed training session has, whatever the exercise. */
-export type ReviewedSession = {
+/** What every logged set has, whatever the exercise. */
+export type LoggedSession = {
   id: string;
   /** Local time with its offset. */
   recorded_at: string;
+  /** Empty when it was logged without a video. */
   clip: string;
   reps: number;
   verdict: string | null;
   fix: string | null;
+};
+
+/** A session whose tempo a video review can measure. */
+export type ReviewedSession = LoggedSession & {
   avg_down_s: number | null;
   avg_up_s: number | null;
 };
@@ -20,12 +25,45 @@ export type SessionsStatus<T> = {
   error: string | null;
 };
 
+/** The sets of each day together, in the order they came. */
+export function byDay<T extends LoggedSession>(sessions: T[]): T[][] {
+  const days = new Map<string, T[]>();
+  for (const s of sessions) days.set(sessionDay(s), [...(days.get(sessionDay(s)) ?? []), s]);
+  return [...days.values()];
+}
+
+/** The highest value among a day's sets, so its lighter sets do not read as a step back. */
+export function highest<T>(sets: T[], value: (set: T) => number | null): number | null {
+  const values = sets.map(value).filter((v) => v !== null);
+  return values.length ? Math.max(...values) : null;
+}
+
+/** Reps of a day's sets, naming what neighbours share only once: "225 lb × 7, 5, 5". */
+export function formatSets<T extends LoggedSession>(sets: T[], wrap: (reps: string, set: T) => string): string {
+  const runs: { set: T; reps: number[] }[] = [];
+  for (const set of sets) {
+    const last = runs[runs.length - 1];
+    if (last && wrap("", last.set) === wrap("", set)) last.reps.push(set.reps);
+    else runs.push({ set, reps: [set.reps] });
+  }
+  return runs.map((r) => wrap(r.reps.join(", "), r.set)).join(" · ");
+}
+
+/** One value when a day's sets agree, otherwise each set's in order. */
+export function perSet<T>(sets: T[], text: (set: T) => string): string {
+  const all = sets.map(text);
+  return new Set(all).size === 1 ? all[0] : all.join(" · ");
+}
+
+/** A day's different notes, or null without any. */
+export const joinNotes = (notes: (string | null)[]) => [...new Set(notes.filter(Boolean))].join(" · ") || null;
+
 /** Running this close before a session may show in it. */
 export const RUN_DAYS = 3;
 
 const DAY = 24 * 3_600_000;
 
-export const sessionDay = (session: ReviewedSession) => session.recorded_at.slice(0, 10);
+export const sessionDay = (session: LoggedSession) => session.recorded_at.slice(0, 10);
 
 export const formatDegrees = (v: number | null) => (v === null ? "–" : `${v.toFixed(0)}°`);
 

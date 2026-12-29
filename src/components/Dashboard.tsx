@@ -17,6 +17,7 @@ import { AskPanel } from "./AskPanel";
 import { PersonalRecordsPanel, RunBestEfforts } from "./PersonalRecords";
 import { PullUpPanel } from "./PullUpPanel";
 import { SquatPanel } from "./SquatPanel";
+import { StrengthPanel } from "./StrengthPanel";
 import { WeightPanel } from "./WeightPanel";
 import { ExpandablePanel, ExpandablePanels } from "./ExpandablePanel";
 import { zoomForEffort } from "../lib/ask";
@@ -1609,6 +1610,7 @@ export function Dashboard({ onLogout }: Props) {
               <WeightPanel activities={activities} distanceUnit={distanceUnit} theme={theme} />
               <SquatPanel activities={activities} distanceUnit={distanceUnit} theme={theme} />
               <PullUpPanel activities={activities} distanceUnit={distanceUnit} theme={theme} />
+              <StrengthPanel distanceUnit={distanceUnit} theme={theme} />
               <PersonalRecordsPanel activities={activities} distanceUnit={distanceUnit} onOpen={openActivityAtEffort} onOpenActivity={(a) => openActivityAtEffort(a)} />
               <OverviewActivityTable activities={filtered} distanceUnit={distanceUnit} timeFormat={timeFormat} />
             </>

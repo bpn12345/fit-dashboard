@@ -8,6 +8,18 @@ Garmin FIT dashboard: React and TypeScript in `src/`, Rust and DuckDB in `src-ta
 - Never commit `.fit` files, databases or the Garmin API key.
 - Small changes: skip the parent POC planning workflow. Use it for multi-part features.
 
+## Logging a set
+
+When the user reports a set, often from their phone ("deadlift 225 x 5, felt heavy"), save it right away and keep the reply to one or two lines. No plan, tests or code reading.
+
+- Run `python3 scripts/squats.py log <exercise> <lb> <reps> [--at "YYYY-MM-DD HH:MM"] [--note "their words"]` once per set. "3x5 at 205" is three sets of 5.
+- Weight comes before reps; 0 is bodyweight. Convert kg to lb. Without `--at` the time is now; for an earlier day, ask roughly when.
+- Ask if the weight, reps or exercise is missing or unclear. Never guess. Use `--new` only after the user confirms a new exercise name.
+- Repeat the SAVED line back. If it is wrong, run `squats.py undo` (removes the last logged set) and log it again.
+- Never edit the files behind it by hand to log a set. It always writes to the main folder's `local/`, even from a worktree.
+
+A video is optional and only reviewed when asked. `squats.py link <exercise> <iCloud folder link>` remembers a folder once, then `squats.py fetch <exercise>` copies its new videos. Match the video to the logged set by recording date and time, and ask if two could match. Review it into that same row (fill in `clip` and the rest, keep `id`, and keep the user's note in the verdict); add a new row only if the set was never logged. Squats and pull-ups follow the review steps below. Other lifts are in `local/strength-sessions.json`: fill in `clip`, `verdict` and `fix` from still frames, and give no measured angles or tempo.
+
 ## Squat reviews
 
 These rules override the `squat-form-review` skill on where things are saved. Everything lives in `local/squat/`, which git ignores.

@@ -3,13 +3,13 @@ import ReactECharts from "echarts-for-react";
 import { apiErrorMessage } from "../lib/api";
 import { formatDay } from "../lib/ask";
 import { useTranslation } from "../lib/i18n";
-import { sessionDay, trackerLink, type ReviewedSession, type SessionsStatus } from "../lib/sessions";
+import { byDay, highest, joinNotes, sessionDay, trackerLink, type LoggedSession, type SessionsStatus } from "../lib/sessions";
 
 export type SessionMetric<T> = { key: string; label: string; unit: string; value: (session: T) => number | null };
-export type SessionColumn<T> = { label: string; numeric?: boolean; cell: (session: T) => ReactNode };
+export type SessionColumn<T> = { label: string; numeric?: boolean; cell: (sets: T[]) => ReactNode };
 
-/** Sessions from the video reviews, read from a file in a folder the user names. */
-export function SessionsPanel<T extends ReviewedSession>({ id, title, empty, load, save, metrics, headline, columns, theme }: {
+/** Logged or video-reviewed sets, one row and one bar per day, read from a file in a folder the user names. */
+export function SessionsPanel<T extends LoggedSession>({ id, title, empty, load, save, metrics, headline, columns, group, theme }: {
   id: string;
   title: string;
   /** What to enter when no folder is saved. */
@@ -17,14 +17,17 @@ export function SessionsPanel<T extends ReviewedSession>({ id, title, empty, loa
   load: () => Promise<SessionsStatus<T>>;
   save: (source: string | null) => Promise<void>;
   metrics: SessionMetric<T>[];
-  headline: (session: T) => string;
-  /** Columns after the date. */
+  headline: (sets: T[]) => string;
+  /** Columns after the date, given all sets of a day. */
   columns: SessionColumn<T>[];
+  /** Shows one group at a time, with a picker. */
+  group?: { label: string; of: (session: T) => string };
   theme: "light" | "dark";
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<SessionsStatus<T> | null>(null);
   const [metricKey, setMetricKey] = useState(metrics[0].key);
+  const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [source, setSource] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,10 +65,16 @@ export function SessionsPanel<T extends ReviewedSession>({ id, title, empty, loa
     }
   }
 
-  const sessions = status?.data?.sessions ?? [];
-  const latest = sessions[sessions.length - 1];
+  const all = status?.data?.sessions ?? [];
+  const groups = group ? [...new Set(all.map(group.of))].sort() : [];
+  // The last exercise done, until another is picked.
+  const shown = picked !== null && groups.includes(picked) ? picked : group && all.length ? group.of(all[all.length - 1]) : null;
+  const days = byDay(group ? all.filter((s) => group.of(s) === shown) : all);
+  const latest = days[days.length - 1];
+  const verdict = latest && joinNotes(latest.map((s) => s.verdict));
+  const fix = latest && joinNotes(latest.map((s) => s.fix));
   const metric = metrics.find((m) => m.key === metricKey) ?? metrics[0];
-  const day = (s: T) => formatDay(sessionDay(s));
+  const day = (sets: T[]) => formatDay(sessionDay(sets[0]));
   const link = trackerLink(status?.data?.tracker_url);
   const formOpen = editing || (!!status && !status.source);
 
@@ -89,14 +98,22 @@ export function SessionsPanel<T extends ReviewedSession>({ id, title, empty, loa
 
       {latest && (
         <>
+          {group && (
+            <div className="squat-verdict">
+              <label className="small" htmlFor={`${id}-group`}>{group.label}</label>{" "}
+              <select id={`${id}-group`} value={shown ?? ""} onChange={(e) => setPicked(e.target.value)}>
+                {groups.map((g) => <option key={g}>{g}</option>)}
+              </select>
+            </div>
+          )}
           <div className="weight-headline">
             <span className="weight-average">{headline(latest)}</span>
             <span className="small">{day(latest)}</span>
           </div>
-          {latest.verdict && <p className="squat-verdict">{latest.verdict}</p>}
-          {latest.fix && <p className="squat-verdict"><strong>{t("squats.workOn")}</strong> {latest.fix}</p>}
+          {verdict && <p className="squat-verdict">{verdict}</p>}
+          {fix && <p className="squat-verdict"><strong>{t("squats.workOn")}</strong> {fix}</p>}
           <ReactECharts notMerge style={{ height: 200, width: "100%" }}
-            option={chartOption(sessions.map(day), sessions.map(metric.value), metric, theme === "dark")} />
+            option={chartOption(days.map(day), days.map((sets) => highest(sets, metric.value)), metric, theme === "dark")} />
           <div className="records-table-wrap">
             <table className="records-table squat-table">
               <thead>
@@ -106,10 +123,10 @@ export function SessionsPanel<T extends ReviewedSession>({ id, title, empty, loa
                 </tr>
               </thead>
               <tbody>
-                {[...sessions].reverse().map((s) => (
-                  <tr key={s.id}>
-                    <td className="num">{day(s)}</td>
-                    {columns.map((c) => <td key={c.label} className={c.numeric ? "num" : undefined}>{c.cell(s)}</td>)}
+                {[...days].reverse().map((sets) => (
+                  <tr key={sets[0].id}>
+                    <td className="num">{day(sets)}</td>
+                    {columns.map((c) => <td key={c.label} className={c.numeric ? "num" : undefined}>{c.cell(sets)}</td>)}
                   </tr>
                 ))}
               </tbody>
