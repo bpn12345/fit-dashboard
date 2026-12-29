@@ -25,16 +25,38 @@ export type SessionsStatus<T> = {
   error: string | null;
 };
 
-/** The highest value of each day, so a day's lighter sets do not read as a step back. */
-export function bestPerDay<T extends LoggedSession>(sessions: T[], value: (session: T) => number | null): { day: string; value: number | null }[] {
-  const best = new Map<string, number | null>();
-  for (const s of sessions) {
-    const [day, now] = [sessionDay(s), value(s)];
-    const before = best.get(day) ?? null;
-    best.set(day, before === null || (now !== null && now > before) ? now : before);
-  }
-  return [...best].map(([day, value]) => ({ day, value }));
+/** The sets of each day together, in the order they came. */
+export function byDay<T extends LoggedSession>(sessions: T[]): T[][] {
+  const days = new Map<string, T[]>();
+  for (const s of sessions) days.set(sessionDay(s), [...(days.get(sessionDay(s)) ?? []), s]);
+  return [...days.values()];
 }
+
+/** The highest value among a day's sets, so its lighter sets do not read as a step back. */
+export function highest<T>(sets: T[], value: (set: T) => number | null): number | null {
+  const values = sets.map(value).filter((v) => v !== null);
+  return values.length ? Math.max(...values) : null;
+}
+
+/** Reps of a day's sets, naming what neighbours share only once: "225 lb × 7, 5, 5". */
+export function formatSets<T extends LoggedSession>(sets: T[], wrap: (reps: string, set: T) => string): string {
+  const runs: { set: T; reps: number[] }[] = [];
+  for (const set of sets) {
+    const last = runs[runs.length - 1];
+    if (last && wrap("", last.set) === wrap("", set)) last.reps.push(set.reps);
+    else runs.push({ set, reps: [set.reps] });
+  }
+  return runs.map((r) => wrap(r.reps.join(", "), r.set)).join(" · ");
+}
+
+/** One value when a day's sets agree, otherwise each set's in order. */
+export function perSet<T>(sets: T[], text: (set: T) => string): string {
+  const all = sets.map(text);
+  return new Set(all).size === 1 ? all[0] : all.join(" · ");
+}
+
+/** A day's different notes, or null without any. */
+export const joinNotes = (notes: (string | null)[]) => [...new Set(notes.filter(Boolean))].join(" · ") || null;
 
 /** Running this close before a session may show in it. */
 export const RUN_DAYS = 3;

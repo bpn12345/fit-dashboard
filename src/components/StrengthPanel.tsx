@@ -1,5 +1,6 @@
 import { api } from "../lib/api";
 import { useTranslation } from "../lib/i18n";
+import { formatSets, joinNotes } from "../lib/sessions";
 import { fromLb } from "../lib/squats";
 import type { StrengthSession } from "../lib/strength";
 import type { DistanceUnit } from "../lib/units";
@@ -10,8 +11,8 @@ import { SessionsPanel } from "./SessionsPanel";
 export function StrengthPanel({ distanceUnit, theme }: { distanceUnit: DistanceUnit; theme: "light" | "dark" }) {
   const { t } = useTranslation();
   const mass = massLabel(distanceUnit);
-  const loadText = (s: StrengthSession) =>
-    s.weight_lb ? `${Math.round(fromLb(s.weight_lb, distanceUnit))} ${mass} × ${s.reps}` : t("pullUps.count", { count: s.reps });
+  const loadText = (sets: StrengthSession[]) => formatSets(sets, (reps, s) =>
+    s.weight_lb ? `${Math.round(fromLb(s.weight_lb, distanceUnit))} ${mass} × ${reps}` : t("pullUps.count", { count: reps }));
 
   return (
     <SessionsPanel<StrengthSession>
@@ -29,7 +30,7 @@ export function StrengthPanel({ distanceUnit, theme }: { distanceUnit: DistanceU
       ]}
       columns={[
         { label: t("squats.load"), numeric: true, cell: loadText },
-        { label: t("strength.notes"), cell: (s) => s.verdict ?? "–" },
+        { label: t("strength.notes"), cell: (sets) => joinNotes(sets.map((s) => s.verdict)) ?? "–" },
       ]}
     />
   );
