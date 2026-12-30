@@ -60,6 +60,8 @@ pub struct OverviewStats {
 pub struct Credentials {
     pub username: String,
     pub password: String,
+    #[serde(default)]
+    pub setup_code: String,
 }
 
 #[cfg(all(feature = "web", not(feature = "tauri-app")))]

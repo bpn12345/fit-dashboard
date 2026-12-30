@@ -69,6 +69,10 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool> {
         .is_ok())
 }
 
+pub fn random_token(length: usize) -> String {
+    rand::thread_rng().sample_iter(&Alphanumeric).take(length).map(char::from).collect()
+}
+
 pub fn create_session(db: &Database) -> Result<String> {
     let purged = db.purge_expired_sessions()?;
     if purged > 0 {
@@ -76,11 +80,7 @@ pub fn create_session(db: &Database) -> Result<String> {
     }
     db.delete_sessions_for_user(1)?;
 
-    let token: String = rand::thread_rng()
-        .sample_iter(&Alphanumeric)
-        .take(64)
-        .map(char::from)
-        .collect();
+    let token = random_token(64);
 
     #[cfg(all(feature = "web", not(feature = "tauri-app")))]
     let expiry = (chrono::Utc::now() + web_session_ttl()).to_rfc3339();

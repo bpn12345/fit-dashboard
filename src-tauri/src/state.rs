@@ -16,6 +16,9 @@ pub struct AppState {
     pub storage: Arc<StorageInfo>,
     pub garmin: Arc<GarminSync>,
     pub weight: Arc<WeightSync>,
+    /// Needed to create the account, so only someone who can read the server log can do it.
+    #[cfg(all(feature = "web", not(feature = "tauri-app")))]
+    pub setup_code: Arc<str>,
 }
 
 impl AppState {
@@ -25,6 +28,8 @@ impl AppState {
             storage: Arc::new(storage),
             garmin: Arc::new(GarminSync::default()),
             weight: Arc::new(WeightSync::default()),
+            #[cfg(all(feature = "web", not(feature = "tauri-app")))]
+            setup_code: crate::auth::random_token(12).into(),
         }
     }
 }

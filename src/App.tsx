@@ -94,7 +94,7 @@ export function App() {
   if (screen === "onboarding") {
     return (
       <div className="center-screen">
-        <Onboarding onSubmit={async (u, p) => enterDashboard((await api.onboard(u, p)).token)} />
+        <Onboarding onSubmit={async (u, p, code) => enterDashboard((await api.onboard(u, p, code)).token)} />
       </div>
     );
   }
