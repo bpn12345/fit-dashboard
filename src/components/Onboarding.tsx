@@ -1,14 +1,18 @@
 import { FormEvent, useState } from "react";
+import axios from "axios";
+import { isTauri } from "@tauri-apps/api/core";
 import { useTranslation } from "../lib/i18n";
 
 type Props = {
-  onSubmit: (username: string, password: string) => Promise<void>;
+  onSubmit: (username: string, password: string, setupCode: string) => Promise<void>;
 };
 
 export function Onboarding({ onSubmit }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [verifyPassword, setVerifyPassword] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const needsCode = !isTauri();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { t } = useTranslation();
@@ -31,9 +35,10 @@ export function Onboarding({ onSubmit }: Props) {
     setError(null);
     setIsSubmitting(true);
     try {
-      await onSubmit(username, password);
-    } catch {
-      setError(t("onboarding.createFailed"));
+      await onSubmit(username, password, setupCode.trim());
+    } catch (e) {
+      const wrongCode = axios.isAxiosError(e) && e.response?.status === 403;
+      setError(t(wrongCode ? "onboarding.setupCodeWrong" : "onboarding.createFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -67,8 +72,23 @@ export function Onboarding({ onSubmit }: Props) {
           placeholder={t("onboarding.verifyPasswordPlaceholder")}
           autoComplete="new-password"
         />
+        {needsCode && (
+          <>
+            <input
+              id="onboarding-setup-code"
+              value={setupCode}
+              onChange={(e) => setSetupCode(e.target.value)}
+              placeholder={t("onboarding.setupCodePlaceholder")}
+              aria-describedby="onboarding-setup-code-help"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <p id="onboarding-setup-code-help">{t("onboarding.setupCodeHelp")}</p>
+          </>
+        )}
         {error && <div className="error">{error}</div>}
-        <button type="submit" disabled={isSubmitting || !username.trim() || !password || !verifyPassword}>
+        <button type="submit" disabled={isSubmitting || !username.trim() || !password || !verifyPassword || (needsCode && !setupCode.trim())}>
           {isSubmitting ? <span className="btn-spinner" aria-hidden="true" /> : null}
           {isSubmitting ? t("onboarding.creating") : t("onboarding.createAccount")}
         </button>

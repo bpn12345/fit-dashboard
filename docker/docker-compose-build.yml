@@ -10,7 +10,7 @@ services:
     command: ["sh", "-c", "rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-available/default && exec /usr/local/bin/start-fit-dashboard.sh"]
     restart: unless-stopped
     ports:
-      - "8088:80"
+      - "127.0.0.1:8088:80" # this computer only; put an HTTPS proxy in front before opening it up
     volumes:
       - ./data:/data # Persistent storage for FitDashboard database
       - ./data/fit-files:/data/fit-files:rw # local directory for FIT files storage and syncing

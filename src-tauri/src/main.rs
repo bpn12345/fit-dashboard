@@ -155,9 +155,12 @@ async fn main() -> Result<()> {
 
     #[cfg(all(feature = "web", not(feature = "tauri-app")))]
     {
+        if !state.db.has_user()? {
+            tracing::warn!("No account yet. One-time setup code: {}", state.setup_code);
+        }
         let app = server::app(state);
-        let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
-        tracing::info!("Server listening on http://0.0.0.0:8080");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
+        tracing::info!("Server listening on http://127.0.0.1:8080");
         axum::serve(listener, app).await?;
         return Ok(());
     }

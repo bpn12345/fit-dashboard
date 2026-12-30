@@ -78,7 +78,7 @@
 - **Dark & Light Themes**: Modern glassmorphism design with CSS custom properties. Theme toggles instantly across the entire interface.
 - **Responsive Layout**: Collapsible sidebar with a persistent expand strip. Works on desktop and tablet viewports.
 - **Import Queue**: Batch import multiple FIT files with sequential processing for stability. Duplicate detection prevents re-importing the same file.
-- **Password Protection**: Argon2-hashed credentials with session-based authentication. First-use onboarding flow for initial setup.
+- **Password Protection**: Argon2-hashed credentials with session-based authentication. First-use onboarding flow; the web version asks for a one-time setup code from the server log.
 - **Cross-Platform**: Desktop builds for Windows, macOS, and Linux. 
 - **Multi-language Support**: Deutsch, English, Español, Français, Magyar, Italiano, Nederlands, Polski, Português, Turkce, 中文, 日本語, 한국어
 
@@ -155,7 +155,7 @@ cd src-tauri && cargo test --features web  # backend
 
 For day-to-day use, run the backend as an optimized build (`cargo run --release --features web`): importing is several times faster than the default debug build.
 
-Open http://localhost:5173 in your browser. On first launch, the onboarding screen appears to set up your username and password.
+Open http://localhost:5173 in your browser. On first launch, the onboarding screen asks for a username, a password and the setup code. The backend prints the code when it starts ("One-time setup code: …"); it changes on every start until the account exists. The desktop app needs no code.
 
 ### Docker Deployment (Self-hosted)
 
@@ -173,7 +173,7 @@ cd docker
 docker compose -f docker-compose-build.yml up --build -d
 ```
 
-Open http://localhost:8088 in your browser. The Nginx reverse proxy serves the frontend and proxies API requests to the Rust backend.
+Open http://localhost:8088 in your browser on the same computer. For the first launch, find the setup code with `docker logs fit-dashboard`. The prebuilt image is the upstream project's and has neither the setup code nor this fork's features; build from source to get them. The Nginx reverse proxy serves the frontend and proxies API requests to the Rust backend.
 
 #### Data Persistence
 
@@ -369,7 +369,7 @@ All endpoints require the `X-Session` header after authentication (except `/api/
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/status` | Server status and onboarding check |
-| `POST` | `/api/onboard` | First-time user setup (username + password) |
+| `POST` | `/api/onboard` | First-time user setup (username, password and `setup_code` from the server log) |
 | `POST` | `/api/unlock` | Authenticate and receive session token |
 | `POST` | `/api/logout` | Invalidate current session |
 | `POST` | `/api/import-fit` | Import FIT file (multipart form data) |
@@ -405,7 +405,9 @@ All endpoints require the `X-Session` header after authentication (except `/api/
 
 - Passwords are hashed with **Argon2** before storage
 - Session tokens are generated server-side and validated on every request
-- For internet-facing deployments, use a reverse proxy (Nginx, Caddy, Traefik) with TLS termination
+- The web server accepts connections only from the computer it runs on (`127.0.0.1:8080`), and the Docker files publish port 8088 the same way
+- Creating the account needs the one-time setup code from the server log
+- To use it from other devices, run a reverse proxy (Nginx, Caddy, Traefik) with TLS termination on the same computer
 
 ## Acknowledgements
 

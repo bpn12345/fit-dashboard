@@ -118,11 +118,12 @@ export const api = {
     return res.data;
   },
 
-  async onboard(username: string, password: string) {
+  /** The desktop app needs no setup code: nobody else can reach it. */
+  async onboard(username: string, password: string, setupCode: string) {
     if (isTauriRuntime()) {
       return invoke<{ token: string }>("onboard", { username, password });
     }
-    const res = await webClient.post("/onboard", { username, password });
+    const res = await webClient.post("/onboard", { username, password, setup_code: setupCode });
     return res.data;
   },
 

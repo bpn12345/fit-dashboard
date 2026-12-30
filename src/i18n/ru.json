@@ -13,6 +13,9 @@
   "onboarding.passwordMinLength": "Пароль должен содержать не менее 8 символов.",
   "onboarding.passwordMismatch": "Пароли не совпадают.",
   "onboarding.createFailed": "Не удалось создать учетную запись прямо сейчас. Пожалуйста, попробуйте позже.",
+  "onboarding.setupCodePlaceholder": "Код настройки",
+  "onboarding.setupCodeHelp": "Сервер записывает этот код в журнал при запуске.",
+  "onboarding.setupCodeWrong": "Неверный код настройки. Скопируйте последний код из журнала сервера.",
   "onboarding.creating": "Создание...",
   "onboarding.createAccount": "Создать учетную запись",
 

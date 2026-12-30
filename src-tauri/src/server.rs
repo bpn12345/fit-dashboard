@@ -128,6 +128,10 @@ async fn onboard(
         tracing::warn!("onboard denied: user already exists");
         return Err(StatusCode::CONFLICT);
     }
+    if payload.setup_code.trim() != &*state.setup_code {
+        tracing::warn!("onboard denied: wrong setup code");
+        return Err(StatusCode::FORBIDDEN);
+    }
 
     let hash = hash_password(&payload.password).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     state
@@ -1427,6 +1431,30 @@ async fn distance_ranking(
         tracing::warn!(error = %e, key = %key, "distance ranking failed");
         StatusCode::BAD_REQUEST
     })
+}
+
+#[cfg(test)]
+mod onboard_tests {
+    use super::*;
+    use crate::{database::Database, state::StorageInfo};
+
+    #[tokio::test]
+    async fn the_account_needs_the_setup_code_and_is_created_once() -> anyhow::Result<()> {
+        let storage = StorageInfo { data_dir: String::new(), db_path: String::new(), fit_files_dir: String::new() };
+        let state = Arc::new(AppState::new(Database::new(":memory:")?, storage));
+        let attempt = |code: &str| {
+            let payload = Credentials { username: "me".into(), password: "long password".into(), setup_code: code.into() };
+            onboard(State(state.clone()), Json(payload))
+        };
+        for wrong in ["", "wrong"] {
+            assert_eq!(attempt(wrong).await.err(), Some(StatusCode::FORBIDDEN));
+        }
+        assert!(!state.db.has_user()?);
+        let code = state.setup_code.to_string();
+        assert!(attempt(&code).await.is_ok());
+        assert_eq!(attempt(&code).await.err(), Some(StatusCode::CONFLICT));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
